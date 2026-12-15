@@ -56,9 +56,9 @@ Click the welcome bot or the bot in Agent settings to cycle through Calm, Happy,
 
 Install a GitHub release once to enable updates. On macOS, move Airo to Applications before launching it. Local builds and pull request artifacts have no update feed. Airo CLI updates remain separate.
 
-Open **Software updates** above the profile menu to choose Stable or Development. Manual macOS Dev builds default to Development. Other builds default to Stable. Development includes published stable releases and newer builds from main. Switching to Stable waits for a version newer than the installed build. Airo checks after ten seconds and every four hours unless automatic checks are disabled. Use **Check for Updates…** in the application menu to check manually.
+Choose **Check for Updates…** in the application menu or **Software updates** on the account picker to select Stable or Development. Manual macOS Dev builds default to Development. Other builds default to Stable. Development includes published stable releases and newer builds from main. Switching to Stable waits for a version newer than the installed build. Airo checks after ten seconds and every four hours unless automatic checks are disabled.
 
-**Later** leaves the update in the sidebar. Development prompts are limited to one per 24 hours. For automatic installers, **Update now** downloads the update and **Restart now** installs it. Finish ongoing work and save edits first.
+**Later** leaves a download icon beside your account at the bottom of the sidebar. Open the account menu and choose **Update Airo…** to return to the update dialog. Development prompts are limited to one per 24 hours. For automatic installers, **Update now** downloads the update and **Restart now** installs it. Finish ongoing work and save edits first.
 
 ### Testing Airo on a Mac
 

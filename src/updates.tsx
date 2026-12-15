@@ -3,7 +3,7 @@ import { ArrowDownCircle, RotateCw, RefreshCw } from "lucide-react";
 import { Button } from "./ui/button";
 import type { UpdateState } from "./api";
 
-export function Updates({
+export function useUpdates({
   blocked,
   discard,
 }: {
@@ -64,19 +64,20 @@ export function Updates({
     dialog.current?.close();
     show(false);
   }
-  return (
-    <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="update-trigger"
-        onClick={() => show(true)}
-      >
-        <Icon className={busy ? "motion-safe:animate-spin" : ""} />
-        {["idle", "current", "checking"].includes(status)
-          ? "Software updates"
-          : title}
-      </Button>
+  const pending =
+    status === "available" ||
+    status === "ready" ||
+    status === "downloading" ||
+    status === "opened" ||
+    status === "installing";
+  return {
+    title,
+    status,
+    Icon,
+    pending,
+    busy,
+    show: () => show(true),
+    dialog: (
       <dialog ref={dialog} aria-labelledby="update-heading" onCancel={close}>
         <fieldset>
           <h2 className="dialog-title" id="update-heading" role="status">
@@ -161,6 +162,21 @@ export function Updates({
           </div>
         </fieldset>
       </dialog>
+    ),
+  };
+}
+
+export function Updates({ blocked }: { blocked: boolean }) {
+  const updates = useUpdates({ blocked, discard: () => true });
+  if (!updates) return null;
+  const { Icon, busy, pending, title, show, dialog } = updates;
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={show}>
+        <Icon className={busy ? "motion-safe:animate-spin" : ""} />
+        {pending ? title : "Software updates"}
+      </Button>
+      {dialog}
     </>
   );
 }

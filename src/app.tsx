@@ -127,7 +127,7 @@ function Accounts({ enter }: { enter: (w: Workspace) => void }) {
           cycle={() => cycle((i) => (i + 1) % moods.length)}
         />
         <h1>Choose an account</h1>
-        <Updates blocked={!!opening} discard={() => true} />
+        <Updates blocked={!!opening} />
         {accounts?.names.length ? (
           <div className="accounts">
             {accounts.names.map((account) => (
@@ -728,8 +728,9 @@ function WorkspaceView({
               </p>
             )}
           </div>
-          <Updates blocked={!!busy || !!form} discard={discard} />
           <ProfileMenu
+            blocked={!!busy || !!form}
+            discard={discard}
             key={scope.account}
             {...navigation}
             leave={() => {

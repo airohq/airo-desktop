@@ -597,27 +597,49 @@ test(
     assert.equal(await p.locator("#sessions").count(), 0);
 
     // Send synthetic updater events through the real sandboxed preload.
-    const offer = () =>
-      app.evaluate(({ BrowserWindow }) => {
+    const sendUpdate = (status) =>
+      app.evaluate(({ BrowserWindow }, status) => {
         BrowserWindow.getAllWindows()[0].webContents.send("update", {
           channel: "stable",
           automatic: true,
           current: "0.1.0",
-          version: "0.2.0",
-          status: "available",
+          version: status === "current" ? undefined : "0.2.0",
+          status,
         });
-      });
-    await offer();
+      }, status);
+    const indicator = () =>
+      button("Account and tenant").locator(".update-icon");
+    await sendUpdate("current");
+    await click("Account and tenant");
+    assert.equal(
+      await button("Account and tenant").locator(":scope > svg").count(),
+      0,
+    );
+    assert.equal(
+      await p
+        .locator("aside")
+        .getByRole("button", { name: /Software updates|Update Airo/ })
+        .count(),
+      0,
+    );
+    await p.keyboard.press("Escape");
+    await sendUpdate("available");
     await click("Later");
-    await button("Update available").waitFor();
+    await indicator().waitFor();
     await p.reload();
     await checkSelection();
-    await offer();
-    await button("Update available").waitFor();
+    await sendUpdate("available");
+    await indicator().waitFor();
     assert.equal(await p.locator("dialog[open]").count(), 0);
-    await click("Update available");
+    await click("Account and tenant");
+    await click("Update Airo…");
+    await p.locator("#profile-nav").waitFor({ state: "hidden" });
     await button("Update now").waitFor();
     await p.keyboard.press("Escape");
     await p.locator("dialog[open]").waitFor({ state: "detached" });
+    await sendUpdate("current");
+    await indicator().waitFor({ state: "detached" });
+    await click("Account and tenant");
+    assert.equal(await button("Update Airo…").count(), 0);
   },
 );

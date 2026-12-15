@@ -4,13 +4,13 @@ import {
   Camera,
   Check,
   ChevronDown,
-  ChevronsUpDown,
   CircleUserRound,
   Folder,
   Plus,
   Trash2,
   LogOut,
 } from "lucide-react";
+import { useUpdates } from "./updates";
 import type { Scope, Workspace } from "./api";
 
 type Props = {
@@ -104,7 +104,22 @@ export function UserPhoto({
   );
 }
 
-export function ProfileMenu(props: Props & { leave: () => void }) {
+export function ProfileMenu(
+  props: Props & {
+    leave: () => void;
+    blocked: boolean;
+    discard: () => boolean;
+  },
+) {
+  const updates = useUpdates(props);
+  const indicator = updates?.pending ? (
+    <updates.Icon
+      size={18}
+      className={
+        updates.busy ? "update-icon motion-safe:animate-spin" : "update-icon"
+      }
+    />
+  ) : null;
   const account = props.data?.account.current ?? "";
   const key = "profile-photo:" + account;
   const [photo, update] = useState(() => localStorage.getItem(key));
@@ -143,7 +158,8 @@ export function ProfileMenu(props: Props & { leave: () => void }) {
       <button
         popoverTarget="profile-nav"
         aria-label="Account and tenant"
-        title={account}
+        aria-description={updates?.pending ? updates.title : undefined}
+        title={updates?.pending ? updates.title : account}
         className="user-trigger"
       >
         <UserPhoto account={account} photo={photo} />
@@ -151,7 +167,7 @@ export function ProfileMenu(props: Props & { leave: () => void }) {
           <strong>{account || "Choose account"}</strong>
           <small>{props.data?.tenant.current || "Choose tenant"}</small>
         </span>
-        <ChevronsUpDown size={15} />
+        {indicator}
       </button>
       <div popover="auto" id="profile-nav" className="nav-menu">
         <Choices kind="tenant" {...props} />
@@ -184,6 +200,17 @@ export function ProfileMenu(props: Props & { leave: () => void }) {
           )}
           {error && <p>{error}</p>}
         </div>
+        {updates?.pending && (
+          <button
+            onClick={(e) => {
+              e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+              updates.show();
+            }}
+          >
+            {indicator}
+            {updates.status === "available" ? "Update Airo…" : updates.title}
+          </button>
+        )}
         <div className="switch-account">
           <button onClick={props.leave}>
             <LogOut size={16} />
@@ -191,6 +218,7 @@ export function ProfileMenu(props: Props & { leave: () => void }) {
           </button>
         </div>
       </div>
+      {updates?.dialog}
     </footer>
   );
 }
