@@ -1,0 +1,903 @@
+import { usePanelOpen } from "./use-panel-open";
+import { SessionList } from "./session-list";
+import {
+  AgentDetails,
+  AgentSettings,
+  type SettingsUpdate,
+} from "./agent-settings";
+import { InteractiveBot, moods } from "./interactive-bot";
+import { ProfileMenu, ProjectMenu, UserPhoto } from "./navigation";
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowUp,
+  ChevronRight,
+  MessageCircle,
+  Sparkles,
+  History,
+  Folder,
+  LoaderCircle,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
+import { Button } from "./ui/button";
+import type { Choice, Message, Session, Workspace } from "./api";
+import "./style.css";
+
+const { request } = window.airo;
+const clean = (e: unknown) =>
+  String(e).replace(
+    /^Error: Error invoking remote method 'request': Error: /,
+    "",
+  );
+function Avatar({
+  mood = "calm",
+}: {
+  mood?: "calm" | "sleepy" | "active" | "focused";
+}) {
+  return (
+    <img
+      className="avatar"
+      draggable={false}
+      src={"./agents/" + mood + ".svg"}
+      alt=""
+    />
+  );
+}
+
+function App() {
+  // undefined while restoring, null when the user needs the account picker.
+  const [workspace, enter] = useState<Workspace | null>();
+  useEffect(() => {
+    // Read the active CLI context without selecting or switching accounts.
+    void request({ op: "load" }).then(
+      (data) => enter(data.account.current ? data : null),
+      () => enter(null),
+    );
+  }, []);
+  if (workspace === undefined)
+    return (
+      <main className="landing">
+        <header />
+        <section className="restoring">
+          <LoaderCircle
+            className="motion-safe:animate-spin"
+            role="status"
+            aria-label="Opening workspace"
+          />
+          <Button variant="ghost" onClick={() => window.airo.stop()}>
+            Stop waiting
+          </Button>
+        </section>
+      </main>
+    );
+  if (workspace === null) return <Accounts enter={enter} />;
+  return <WorkspaceView initial={workspace} leave={() => enter(null)} />;
+}
+
+function Accounts({ enter }: { enter: (w: Workspace) => void }) {
+  const [accounts, setAccounts] = useState<Choice>();
+  const [opening, setOpening] = useState("");
+  const [error, warn] = useState("");
+  const [mood, cycle] = useState(0);
+  async function list() {
+    warn("");
+    setAccounts(undefined);
+    try {
+      setAccounts(await request({ op: "accounts" }));
+    } catch (e) {
+      warn(clean(e));
+    }
+  }
+  useEffect(() => {
+    void list();
+  }, []);
+  async function open(account: string) {
+    setOpening(account);
+    warn("");
+    try {
+      const data = await request({ op: "load", account });
+      if (data.account.current !== account)
+        throw Error(
+          data.warning || "The selected account is no longer available.",
+        );
+      enter(data);
+    } catch (e) {
+      warn(clean(e));
+      setOpening("");
+    }
+  }
+  return (
+    <main className="landing">
+      <header />
+      <section>
+        <InteractiveBot
+          mood={mood}
+          cycle={() => cycle((i) => (i + 1) % moods.length)}
+        />
+        <h1>Choose an account</h1>
+        {accounts?.names.length ? (
+          <div className="accounts">
+            {accounts.names.map((account) => (
+              <button
+                key={account}
+                aria-current={accounts.current === account}
+                aria-label={account}
+                disabled={!!opening}
+                onClick={() => open(account)}
+              >
+                <UserPhoto account={account} />
+                <span>{account}</span>
+                {opening === account ? (
+                  <LoaderCircle className="animate-spin" size={17} />
+                ) : (
+                  <ChevronRight size={17} />
+                )}
+              </button>
+            ))}
+          </div>
+        ) : accounts ? (
+          <p>
+            Run <code>airo login</code> in Terminal to connect your first
+            account.
+          </p>
+        ) : (
+          !error && <p role="status">Loading accounts…</p>
+        )}
+        {opening && (
+          <Button
+            className="stop-opening"
+            variant="ghost"
+            onClick={() => window.airo.stop()}
+          >
+            Stop waiting
+          </Button>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {(error || accounts?.names.length === 0) && (
+          <Button variant="outline" onClick={list}>
+            Reload accounts
+          </Button>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function WorkspaceView({
+  initial,
+  leave,
+}: {
+  initial: Workspace;
+  leave: () => void;
+}) {
+  const [w, setW] = useState<Workspace>(initial);
+  const [agent, select] = useState("");
+  const [mood, setMood] = useState(0);
+  const bot = {
+    mood,
+    cycle: () => setMood((index) => (index + 1) % moods.length),
+  };
+  const [query, search] = useState("");
+  const [prompt, edit] = useState("");
+  const [skill, setSkill] = useState("");
+  const [draft, compose] = useState("");
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [id, resume] = useState("");
+  const [messages, show] = useState<Message[]>([]);
+  const [busy, working] = useState<string | SettingsUpdate>("");
+  const pending = typeof busy === "object" ? busy : undefined;
+  const [failedUpdate, setFailedUpdate] = useState<SettingsUpdate>();
+  const [error, warn] = useState(initial.warning);
+  const [managing, manage] = useState(false);
+  const [details, toggle] = usePanelOpen("agentDetails");
+  const [historyOpen, setHistoryOpen] = usePanelOpen("sessions");
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const [compact, setCompact] = useState(() => window.innerWidth < 1360);
+  useEffect(() => {
+    const query = window.matchMedia("(width < 1360px)");
+    const resize = () => setCompact(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
+  const showDetails = details && !(compact && historyOpen);
+  function closeHistory() {
+    setHistoryOpen(false);
+    historyButton.current?.focus();
+  }
+  const [form, setForm] = useState<"agent" | "project">();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [finding, find] = useState(false);
+  const [pull, setPull] = useState(0);
+  const wheel = useRef({ distance: 0, last: 0, timeout: 0, armed: false });
+  const finder = useRef<HTMLInputElement>(null);
+  const writer = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k" &&
+        !dialog.current?.open
+      ) {
+        e.preventDefault();
+        find(true);
+        finder.current?.focus();
+        finder.current?.select();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+  useEffect(() => {
+    if (finding) finder.current?.focus();
+  }, [finding]);
+  const bottom = useRef<HTMLDivElement>(null);
+  const selected = w?.agents.find((a) => a.name === agent);
+  const dirty = prompt !== (selected?.prompt ?? "");
+  const scope = {
+    account: w?.account.current ?? "",
+    tenant: w?.tenant.current ?? "",
+    project: w?.project.current ?? "",
+  };
+  const target = { scope, agent };
+  function discard() {
+    return (
+      !(dirty || draft || skill) || confirm("Discard unsaved edits and drafts?")
+    );
+  }
+  function openSession(next: string) {
+    if (next && next === id) return;
+    if (draft && !confirm("Discard message draft?")) return;
+    if (!next) {
+      reset();
+      writer.current?.focus();
+      return;
+    }
+    void run("Opening session", async () => {
+      show(await request({ op: "history", ...target, id: next }));
+      resume(next);
+      compose("");
+    });
+  }
+  function reset() {
+    resume("");
+    show([]);
+    compose("");
+  }
+  async function run(label: string | SettingsUpdate, fn: () => Promise<void>) {
+    if (busy) return;
+    working(label);
+    setFailedUpdate(undefined);
+    warn("");
+    try {
+      await fn();
+    } catch (e) {
+      if (typeof label !== "string") setFailedUpdate(label);
+      warn(clean(e));
+    } finally {
+      working("");
+    }
+  }
+  async function load(name = "", keepChat = false) {
+    const data = await request({ op: "load" });
+    if (data.account.current !== initial.account.current) {
+      leave();
+      return;
+    }
+    setW(data);
+    const next = data.agents.find((a) => a.name === name);
+    const unchanged = Object.entries(scope).every(
+      ([k, v]) => data[k as keyof typeof scope].current === v,
+    );
+    const active = unchanged ? next : undefined;
+    select(active?.name ?? "");
+    edit(active?.prompt ?? "");
+    if (!keepChat || !active) {
+      setSkill("");
+      manage(false);
+      reset();
+      setSessions([]);
+    }
+    if (!unchanged) {
+      search("");
+      find(false);
+      setMood(0);
+    }
+    if (active && !keepChat)
+      setSessions(
+        await request({
+          op: "sessions",
+          scope: {
+            account: data.account.current,
+            tenant: data.tenant.current,
+            project: data.project.current,
+          },
+          agent: active.name,
+        }),
+      );
+    if (data.warning) warn(data.warning);
+  }
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView();
+  }, [messages]);
+  useEffect(() => {
+    if (form) dialog.current?.showModal();
+  }, [form]);
+  useEffect(() => {
+    if (!w || busy || form || !scope.project) return;
+    let stale = false;
+    async function sync() {
+      if (document.hidden) return;
+      try {
+        const agents = await request({ op: "agents", scope });
+        if (stale) return;
+        const current = agents.find((a) => a.name === agent);
+        if (agent && !current) {
+          if (dirty || draft || skill) return;
+          manage(false);
+          select("");
+          reset();
+          edit("");
+          setSessions([]);
+        } else if (current && !dirty) edit(current.prompt ?? "");
+        setW((prev) => (prev ? { ...prev, agents } : prev));
+      } catch {
+        /* Keep the last list on transient failures and retry on focus. */
+      }
+    }
+    const timer = window.setInterval(() => {
+      if (document.hasFocus()) void sync();
+    }, 45000);
+    window.addEventListener("focus", sync);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, [
+    w?.project.current,
+    w?.account.current,
+    w?.tenant.current,
+    agent,
+    busy,
+    form,
+    dirty,
+    !!draft,
+    !!skill,
+  ]);
+
+  function pullToRefresh(e: React.WheelEvent<HTMLDivElement>) {
+    const gesture = wheel.current;
+    const now = performance.now();
+    const atTop = e.currentTarget.scrollTop <= 0 && e.deltaY < 0;
+    // A scroll that started further down the list can have a long momentum tail.
+    if (!gesture.last || now - gesture.last > 200) {
+      gesture.armed = atTop;
+      gesture.distance = 0;
+    }
+    if (!atTop || e.ctrlKey) gesture.armed = false;
+    gesture.last = now;
+    clearTimeout(gesture.timeout);
+    gesture.timeout = window.setTimeout(() => setPull(0), 200);
+    if (!gesture.armed) {
+      setPull(0);
+      return;
+    }
+    gesture.distance += Math.min(-e.deltaY, 55);
+    if (gesture.distance < 140) {
+      setPull(gesture.distance / 140);
+      return;
+    }
+    gesture.armed = false;
+    setPull(0);
+    if (discard()) {
+      setSkill("");
+      void run("Refreshing", () => load(agent, true));
+    }
+  }
+  function choose(name: string) {
+    if (!discard()) return;
+    reset();
+    manage(false);
+    select(name);
+    edit(w?.agents.find((a) => a.name === name)?.prompt ?? "");
+    setSkill("");
+    setSessions([]);
+    void run("Loading sessions", async () =>
+      setSessions(await request({ op: "sessions", scope, agent: name })),
+    );
+  }
+  function send() {
+    if (!draft.trim()) return;
+    void run("Waiting for reply", async () => {
+      const text = draft;
+      show([...messages, { from: "you", text }]);
+      compose("");
+      let reply;
+      try {
+        reply = await request({ op: "chat", ...target, text, id });
+      } catch (e) {
+        show(messages);
+        compose(text);
+        throw e;
+      }
+      const latest = await request({ op: "sessions", ...target }).catch(
+        () => sessions,
+      );
+      setSessions(latest);
+      const fresh = latest.filter(
+        (s) =>
+          s.firstPrompt === text && !sessions.some((old) => old.id === s.id),
+      );
+      const next = reply.id || (fresh.length === 1 ? fresh[0].id : "");
+      resume(next);
+      if (reply.error) {
+        if (next)
+          show(
+            await request({ op: "history", ...target, id: next }).catch(() => [
+              ...messages,
+              { from: "you", text },
+              { from: "agent", text: reply.error },
+            ]),
+          );
+        else {
+          show(messages);
+          compose(text);
+        }
+        warn(reply.error);
+      } else {
+        show([
+          ...messages,
+          { from: "you", text },
+          { from: "agent", text: reply.output },
+        ]);
+        if (!next) warn("Choose the session from history before continuing.");
+      }
+    });
+  }
+  function tool(kind: "skill" | "mcp", value: string, add: boolean) {
+    void run({ kind, value, add }, async () => {
+      try {
+        await request({ op: "tool", ...target, kind, value, add });
+        if (kind === "skill" && add) setSkill("");
+      } finally {
+        await load(agent, true);
+      }
+    });
+  }
+  // The CLI has already switched kubeconfig. Never return to the old
+  // workspace if the subsequent read is cancelled.
+  async function loadSwitchedWorkspace() {
+    try {
+      await load();
+    } catch {
+      leave();
+    }
+  }
+  function create(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fields = new FormData(e.currentTarget);
+    const get = (k: string) => String(fields.get(k) ?? "").trim();
+    const name = get("name");
+    void run("Creating " + form, async () => {
+      if (form === "project") await request({ op: "project", scope, name });
+      else
+        await request({
+          op: "create",
+          scope,
+          agent: name,
+          prompt: String(fields.get("prompt") ?? ""),
+          harness: get("harness"),
+          model: get("model"),
+        });
+      dialog.current?.close();
+      setForm(undefined);
+      search("");
+      if (form === "project") await loadSwitchedWorkspace();
+      else await load(name);
+    });
+  }
+  const filtered = w.agents.filter((a) =>
+    a.name.toLowerCase().includes(query.toLowerCase()),
+  );
+  const navigation = {
+    data: w,
+    switchTo: (kind: "project" | "account" | "tenant", name: string) => {
+      if (discard())
+        void run("Switching " + kind, async () => {
+          await request({ op: "switch", kind, name });
+          await loadSwitchedWorkspace();
+        });
+    },
+  };
+  const notice =
+    typeof busy === "string" && busy ? (
+      <div className="notice progress" role="status">
+        <LoaderCircle className="animate-spin" />
+        {busy}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Stop waiting"
+          title="Stop waiting"
+          onClick={() => window.airo.stop()}
+        >
+          <X />
+        </Button>
+      </div>
+    ) : error ? (
+      <div className="notice error" role="alert">
+        <span>{error}</span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Dismiss"
+          onClick={() => warn("")}
+        >
+          <X />
+        </Button>
+      </div>
+    ) : null;
+  const newAgent = (
+    <Button
+      size="icon-sm"
+      variant="outline"
+      aria-label="New agent"
+      title="New agent"
+      disabled={!scope.project}
+      onClick={() => {
+        if (discard()) {
+          warn("");
+          setForm("agent");
+        }
+      }}
+    >
+      <Plus />
+    </Button>
+  );
+  return (
+    <>
+      {!form && notice}
+      <main inert={!!busy && !pending} aria-busy={!!busy}>
+        <aside inert={!!pending}>
+          <header className="sidebar-actions">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              title="Search agents"
+              aria-label="Search agents"
+              aria-expanded={finding}
+              onClick={() => {
+                find(!finding);
+                search("");
+              }}
+            >
+              <Search />
+            </Button>
+            {newAgent}
+          </header>
+          <div className="project-row">
+            <ProjectMenu
+              {...navigation}
+              create={() => {
+                if (discard()) {
+                  warn("");
+                  setForm("project");
+                }
+              }}
+            />
+            <span className="agent-count" title="Agents">
+              {filtered.length}
+            </span>
+          </div>
+          {finding && (
+            <label className="search">
+              <Search size={16} />
+              <input
+                ref={finder}
+                type="search"
+                placeholder="Search agents"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    search("");
+                    find(false);
+                  }
+                  if (e.key === "Enter" && filtered[0])
+                    choose(filtered[0].name);
+                }}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {!query && (
+                <kbd>
+                  {navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl "}K
+                </kbd>
+              )}
+            </label>
+          )}
+          <div className="list" onWheel={pullToRefresh}>
+            {pull > 0 && (
+              <div className="pull" style={{ opacity: pull }}>
+                Pull to refresh
+              </div>
+            )}
+            {filtered.map((a) => (
+              <button
+                key={a.name}
+                title={a.name}
+                className="row"
+                aria-pressed={agent === a.name}
+                onClick={() => choose(a.name)}
+              >
+                <span className="portrait">
+                  <Avatar
+                    mood={
+                      !a.ready ? "sleepy" : agent === a.name ? "active" : "calm"
+                    }
+                  />
+                  <i
+                    title={a.ready ? "Ready" : "Not ready"}
+                    className={a.ready ? "ready" : ""}
+                  />
+                </span>
+                <span className="row-label">
+                  <strong>{a.name}</strong>
+                  {a.model && <small>{a.model}</small>}
+                </span>
+              </button>
+            ))}
+            {!filtered.length && !busy && (
+              <p className="hint p-4">
+                {query ? "No matches" : "No agents to show"}
+              </p>
+            )}
+          </div>
+          <ProfileMenu
+            key={scope.account}
+            {...navigation}
+            leave={() => {
+              if (discard()) leave();
+            }}
+          />
+        </aside>
+        {selected ? (
+          <>
+            {managing && (
+              <AgentSettings
+                agent={selected}
+                bot={bot}
+                servers={w.servers}
+                prompt={prompt}
+                skill={skill}
+                edit={edit}
+                setSkill={setSkill}
+                tool={tool}
+                pending={pending}
+                failed={error ? failedUpdate?.kind : undefined}
+                save={() =>
+                  run({ kind: "instruction" }, async () => {
+                    await request({ op: "update", ...target, prompt });
+                    await load(agent, true);
+                  })
+                }
+                back={() => {
+                  if ((dirty || skill) && !confirm("Discard unsaved settings?"))
+                    return;
+                  edit(selected.prompt ?? "");
+                  setSkill("");
+                  manage(false);
+                }}
+              />
+            )}
+            {historyOpen && !managing && (
+              <SessionList
+                sessions={sessions}
+                active={id}
+                open={openSession}
+                close={closeHistory}
+              />
+            )}
+            <section className="chat" hidden={managing}>
+              <header>
+                <button
+                  className="agent-pill"
+                  aria-expanded={showDetails}
+                  title={agent + " · Toggle details"}
+                  aria-label="Toggle agent details"
+                  onClick={() => {
+                    if (compact && historyOpen) setHistoryOpen(false);
+                    toggle(!showDetails);
+                  }}
+                >
+                  <Avatar />
+                  <span className="truncate">{agent}</span>
+                  <ChevronRight className="detail-arrow" size={14} />
+                </button>
+                <Button
+                  ref={historyButton}
+                  className="history"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Sessions"
+                  aria-label="Sessions"
+                  aria-expanded={historyOpen}
+                  aria-controls={historyOpen ? "sessions" : undefined}
+                  onClick={() => setHistoryOpen(!historyOpen)}
+                >
+                  <History />
+                </Button>
+              </header>
+              <div className="transcript">
+                {!messages.length && (
+                  <div className="empty">
+                    <InteractiveBot {...bot} />
+                    <h1>Start a conversation</h1>
+                    <div className="suggestions">
+                      {["What can you do?", "How do I get started?"].map(
+                        (text, i) => (
+                          <Button
+                            key={text}
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              compose(text);
+                              writer.current?.focus();
+                            }}
+                          >
+                            {i ? <Sparkles /> : <MessageCircle />}
+                            {text}
+                          </Button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+                {messages.map((m, i) => (
+                  <article key={i} className={m.from === "you" ? "mine" : ""}>
+                    {m.from !== "you" && (
+                      <div className="author">
+                        <Avatar />
+                        {agent}
+                      </div>
+                    )}
+                    <span>{m.text}</span>
+                  </article>
+                ))}
+                <div ref={bottom} />
+              </div>
+              <div className="composer">
+                <textarea
+                  ref={writer}
+                  placeholder={"Message " + agent}
+                  value={draft}
+                  onChange={(e) => compose(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                <div className="compose-actions">
+                  {busy === "Waiting for reply" ? (
+                    <span className="thinking">
+                      <Avatar mood="focused" />
+                      Thinking…
+                    </span>
+                  ) : null}
+                  <Button
+                    size="icon-sm"
+                    aria-label="Send"
+                    className="rounded-full"
+                    disabled={!draft.trim()}
+                    onClick={send}
+                  >
+                    <ArrowUp />
+                  </Button>
+                </div>
+              </div>
+            </section>
+            {showDetails && !managing && (
+              <AgentDetails
+                agent={selected}
+                bot={bot}
+                close={() => toggle(false)}
+                manage={() => manage(true)}
+              />
+            )}
+          </>
+        ) : (
+          <section className="empty agent-selection">
+            <header />
+            <InteractiveBot {...bot} />
+            <h1>
+              {w.agents.length
+                ? "Select an agent"
+                : scope.project
+                  ? "No agents yet"
+                  : scope.tenant
+                    ? "Choose a project"
+                    : "Choose a tenant"}
+            </h1>
+            {!w.agents.length && (
+              <p className="hint">
+                {scope.project
+                  ? "Use + to create an agent in " + scope.project + "."
+                  : scope.tenant
+                    ? "Open the project menu above the agent list."
+                    : "Open your profile to choose a tenant."}
+              </p>
+            )}
+          </section>
+        )}
+      </main>
+      <dialog
+        ref={dialog}
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+          else {
+            setForm(undefined);
+            warn("");
+          }
+        }}
+      >
+        {form && (
+          <>
+            <form onSubmit={create}>
+              <fieldset disabled={!!busy}>
+                <div className="dialog-title">
+                  {form === "agent" ? <Avatar /> : <Folder />}
+                  <h1>New {form}</h1>
+                </div>
+                <label>
+                  Name
+                  <input
+                    name="name"
+                    required
+                    pattern="[a-z0-9][a-z0-9.\-]*"
+                    defaultValue={form === "project" ? scope.tenant + "-" : ""}
+                  />
+                </label>
+                {form === "agent" && (
+                  <>
+                    <label>
+                      Instruction
+                      <textarea name="prompt" required />
+                    </label>
+                    <input
+                      name="harness"
+                      placeholder="Harness (project default)"
+                    />
+                    <input name="model" placeholder="Model (project default)" />
+                  </>
+                )}
+                <div className="flex gap-2 justify-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      dialog.current?.close();
+                      setForm(undefined);
+                      warn("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button>Create</Button>
+                </div>
+              </fieldset>
+            </form>
+            {notice}
+          </>
+        )}
+      </dialog>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

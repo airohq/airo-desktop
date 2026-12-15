@@ -1,0 +1,49 @@
+# Airo Desktop
+
+A desktop agent builder using Electron, React, TypeScript, Tailwind CSS and the shadcn/ui Button. The Electron main process runs the installed Airo CLI with argument arrays. A sandboxed renderer calls a small preload API. Credentials and workspace defaults stay with the CLI.
+
+## Run
+
+Install Node.js 24 or newer and the Airo CLI (tested with 0.31.0). Run `airo login` in Terminal before first use.
+
+```sh
+npm ci
+npm start
+```
+
+- `npm run build` type-checks TypeScript and builds the local renderer.
+- `npm run package` produces an unpacked desktop app for the current host under `release/`. The macOS build is for local use, without Developer ID signing or notarization.
+- `npm test` launches Electron with a temporary CLI fixture on macOS and Linux. It exercises switching, project and agent creation, Markdown instruction edits, skills, MCPs, chat continuation and session history. The fixture uses a Unix executable and is skipped on Windows.
+- After building, `node scripts/check-live.cjs` checks the current project's agent list with the real CLI. Optionally set `AIRO_CHECK_AGENT` to an inline agent with an instruction to inspect its settings and open its most recent session. Pass a packaged executable path as the first argument to test that build.
+
+The app finds `airo` on PATH and checks the standard Homebrew directories on macOS. Launch from a terminal to inherit a custom KUBECONFIG.
+
+## Working in Airo
+
+Airo opens the current CLI account, tenant and project from kubeconfig on launch. If no account is selected, choose one on the landing page. Use the profile menu at the bottom of the sidebar to change tenants or choose **Switch account…** to return to the landing page. This leaves CLI sign-ins intact. To add an account, use `airo login` in Terminal before launching the app.
+
+The CLI restores the last tenant and project for the chosen account. Each tenant remembers its project through the namespace in kubeconfig. Switching account, tenant or project clears the active agent and conversation.
+
+The avatar shows initials or a photo you choose locally for that account. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. The agent list updates on window focus and every 45 seconds while active. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
+
+Click the + button beside search, enter a name and instructions, and optionally specify a harness and model. The project defaults apply when available. Click the agent name in the chat header to toggle the read-only details panel. The gear opens [Agent settings](docs/agent-settings.png), where **General** opens the Instruction editor, **Knowledge** manages skills such as `owner/repo@skill`, and **Access** controls MCP connections. Choose **Back to chat** to return to your conversation and draft. External templates are read-only.
+
+In [Instruction](docs/instruction-preview.png), type `##` followed by a space for a heading or `-` followed by a space for a bullet. Tiptap formats the text in place. Use **Full page** to hide the navigation and press Escape to bring it back. Save with ⌘S on Mac or Ctrl+S elsewhere before changing skills or MCP connections. Airo saves the Markdown source.
+
+The top-right status applies to the selected tab. Skill and MCP changes save immediately. While [an update is in progress](docs/saving-mcp.png), the affected row shows **Adding…** or **Removing…**. Wait for **Saved** before making the next change.
+
+Press Enter to send, Shift+Enter for a line break. Selecting an agent starts a fresh chat. Click the history icon to open the [Sessions list](docs/sessions.png) between the agents and chat. Select a conversation to resume it or click the compose icon beside **Sessions** to start a new one. Click the history icon again to close the list and keep your chat open. Airo remembers the Sessions and agent details panels across agents and restarts on this device. On narrow windows, Sessions temporarily hides agent details. Replies appear when the CLI finishes. Chat messages are passed as CLI arguments and can appear in the local process list.
+
+**Stop waiting** ends the local wait. Remote operations may continue. Refresh to check the resulting state.
+
+## Interface
+
+Select an agent from the sidebar to open chat and settings. Press ⌘K on Mac or Ctrl+K elsewhere to search, then Enter to select the first match. Suggested questions fill the composer for editing before sending.
+
+The avatars in `public/agents` and the app icon in `brand` were generated from the ADLC repository's `brand/agent/agent.js`. All artwork is bundled locally.
+
+![Airo workspace with sample agents](docs/workspace.png)
+
+[Account picker](docs/accounts.png) · [Agent selection](docs/select-agent.png) · [Compact dark mode preview](docs/compact-dark.png)
+
+Click the welcome bot or the bot in Agent settings to cycle through Calm, Happy, Focused, Surprised, Sleepy, Worried and Wink. Both share a mood for the current app window. The mood is cosmetic and does not change agent configuration. Enable reduced motion in the operating system to disable gaze tracking, blinking and transitions while retaining manual mood selection.
