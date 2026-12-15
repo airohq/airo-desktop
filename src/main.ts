@@ -1,7 +1,11 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, Menu, MenuItem, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execute } from "./cli";
+import { readFileSync, writeFileSync } from "node:fs";
+import { autoUpdater } from "electron-updater";
+import { createUpdater, type Preferences } from "./updater";
+import type { UpdateState } from "./api";
 const page = join(__dirname, "ui/index.html");
 let background: AbortController | undefined;
 let active: AbortController | undefined;
@@ -32,6 +36,7 @@ function openWindow() {
     active?.abort();
     background?.abort();
   });
+  setupUpdates(win);
   void win.loadFile(page);
 }
 ipcMain.handle("request", async (e, action) => {
@@ -70,3 +75,54 @@ ipcMain.on("stop", (e) => {
 });
 app.whenReady().then(openWindow);
 app.on("window-all-closed", () => app.quit());
+
+function setupUpdates(win: BrowserWindow) {
+  const repo = app.isPackaged && require("../package.json").updateRepo;
+  if (!repo || (process.platform === "linux" && !process.env.APPIMAGE)) {
+    ipcMain.handle("update", () => null);
+    return;
+  }
+  const file = join(app.getPath("userData"), "updates.json");
+  const prefs: Preferences = { channel: "stable", automatic: true };
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    if (saved.channel === "dev") prefs.channel = "dev";
+    if (saved.automatic === false) prefs.automatic = false;
+  } catch {
+    /* First launch or invalid preferences. */
+  }
+  function send(state: UpdateState | "show") {
+    if (!win.isDestroyed()) win.webContents.send("update", state);
+  }
+  const updater = createUpdater(
+    autoUpdater,
+    repo,
+    app.getVersion(),
+    prefs,
+    (value) => writeFileSync(file, JSON.stringify(value)),
+    send,
+  );
+  ipcMain.handle("update", (e, action) => {
+    if (
+      e.senderFrame !== win.webContents.mainFrame ||
+      e.senderFrame?.url !== pathToFileURL(page).href
+    )
+      throw Error("Invalid sender");
+    return updater.command(action === "install" && active ? "state" : action);
+  });
+  const applicationMenu = Menu.getApplicationMenu();
+  const menu = applicationMenu?.items[0]?.submenu;
+  menu?.insert(
+    1,
+    new MenuItem({
+      label: "Check for Updates…",
+      click() {
+        send("show");
+        void updater.command("check");
+      },
+    }),
+  );
+  if (applicationMenu) Menu.setApplicationMenu(applicationMenu);
+  setTimeout(updater.poll, 10000).unref();
+  setInterval(updater.poll, 4 * 3600000).unref();
+}

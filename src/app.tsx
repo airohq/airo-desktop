@@ -1,3 +1,4 @@
+import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
 import { SessionList } from "./session-list";
 import {
@@ -117,6 +118,7 @@ function Accounts({ enter }: { enter: (w: Workspace) => void }) {
           cycle={() => cycle((i) => (i + 1) % moods.length)}
         />
         <h1>Choose an account</h1>
+        <Updates blocked={!!opening} discard={() => true} />
         {accounts?.names.length ? (
           <div className="accounts">
             {accounts.names.map((account) => (
@@ -654,6 +656,7 @@ function WorkspaceView({
               </p>
             )}
           </div>
+          <Updates blocked={!!busy || !!form} discard={discard} />
           <ProfileMenu
             key={scope.account}
             {...navigation}

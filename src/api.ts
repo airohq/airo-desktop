@@ -58,6 +58,8 @@ export type Result<T extends Action> = T extends { op: "accounts" }
             ? Agent[]
             : void;
 export interface API {
+  update(command: UpdateCommand): Promise<UpdateState | null>;
+  onUpdate(listener: (state: UpdateState | "show") => void): () => void;
   request<T extends Action>(action: T): Promise<Result<T>>;
   stop(): void;
 }
@@ -66,3 +68,23 @@ declare global {
     airo: API;
   }
 }
+
+export type Channel = "stable" | "dev";
+export type UpdateState = {
+  current: string;
+  channel: Channel;
+  automatic: boolean;
+  status:
+    | "idle"
+    | "checking"
+    | "current"
+    | "available"
+    | "downloading"
+    | "ready"
+    | "installing"
+    | "error";
+  version?: string;
+  percent?: number;
+};
+export type UpdateCommand =
+  "state" | "check" | "download" | "install" | Channel | "enable" | "disable";

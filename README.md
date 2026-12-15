@@ -47,3 +47,31 @@ The avatars in `public/agents` and the app icon in `brand` were generated from t
 [Account picker](docs/accounts.png) · [Agent selection](docs/select-agent.png) · [Compact dark mode preview](docs/compact-dark.png)
 
 Click the welcome bot or the bot in Agent settings to cycle through Calm, Happy, Focused, Surprised, Sleepy, Worried and Wink. Both share a mood for the current app window. The mood is cosmetic and does not change agent configuration. Enable reduced motion in the operating system to disable gaze tracking, blinking and transitions while retaining manual mood selection.
+
+## Desktop updates
+
+Install a GitHub release once to enable updates. On macOS, move Airo to Applications before launching it. Local builds and pull request artifacts have no update feed. Airo CLI updates remain separate.
+
+Open **Software updates** above the profile menu to choose Stable (default) or Development. Development includes published stable releases and newer builds from main. Switching to Stable waits for a version newer than the installed build. Airo checks after ten seconds and every four hours unless automatic checks are disabled. Use **Check for Updates…** in the application menu to check manually.
+
+**Later** leaves the update in the sidebar. Development prompts are limited to one per 24 hours. **Update now** downloads the update and **Restart now** installs it. Finish ongoing work and save edits first.
+
+### Publishing from GitHub Actions
+
+Use a public GitHub repository. The Desktop builds workflow embeds the repository name from GitHub Actions, and clients read public releases without a token. The publish job needs permission to write repository contents. Protect main and restrict who can change workflows and release tags.
+
+Configure these Actions secrets before enabling releases.
+
+| Platform | Secrets |
+| --- | --- |
+| macOS | `MAC_CSC_LINK` (base64 Developer ID Application certificate and private key in PKCS#12 format), `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` |
+| Windows | `WIN_CSC_LINK` (base64 code-signing PFX with private key), `WIN_CSC_KEY_PASSWORD` |
+
+- Pull requests build unsigned test artifacts retained for seven days. No release is published.
+- A push to main publishes a prerelease after tests and all three builds succeed. The first Dev series uses the version in package.json. After a stable release, builds target the next minor version, e.g. `v0.2.0-dev.20261215123045` (UTC). Cleanup removes older matching prereleases and tags, keeping ten.
+- For Stable, run **Actions → Desktop builds → Run workflow** on main with a higher version such as `0.2.0` or `0.2.1`. Review the draft, add highlights and any direct commits missing from GitHub's PR summaries, then publish. Notes start at the highest published stable tag. Labels `feature`, `enhancement`, `bug` and `fix` group merged PRs.
+- Keep the universal macOS DMG and ZIP, x64 Windows NSIS installer, x64 Linux AppImage, block maps and all three latest YAML manifests attached to each release. The updater chooses the highest eligible version and reads its platform manifest from that specific tag.
+
+Before announcing the first release, install a signed build on each platform, opt into Development, publish a newer build and verify download, restart and the installed version. Switch back to Stable and verify that the next stable release is offered.
+
+While signing credentials are unavailable, set the Actions repository variable `LINUX_ONLY_DEV=true` to publish only Linux Dev updates. macOS and Windows builds remain temporary test artifacts without an update feed. Remove the variable when signing is configured. Stable releases always require all platforms.

@@ -524,5 +524,29 @@ test(
     await chooseAssistant();
     await p.locator(".settings").waitFor();
     assert.equal(await p.locator("#sessions").count(), 0);
+
+    // Send synthetic updater events through the real sandboxed preload.
+    const offer = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].webContents.send("update", {
+          channel: "stable",
+          automatic: true,
+          current: "0.1.0",
+          version: "0.2.0",
+          status: "available",
+        });
+      });
+    await offer();
+    await click("Later");
+    await button("Update available").waitFor();
+    await p.reload();
+    await checkSelection();
+    await offer();
+    await button("Update available").waitFor();
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    await click("Update available");
+    await button("Update now").waitFor();
+    await p.keyboard.press("Escape");
+    await p.locator("dialog[open]").waitFor({ state: "detached" });
   },
 );

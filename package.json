@@ -7,11 +7,10 @@
   "scripts": {
     "build": "tsc && vite build",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test tests/desktop.test.cjs",
-    "package": "npm run build && node scripts/package.mjs"
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "package": "npm run build && electron-builder --config electron-builder.cjs --dir --publish never"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.1",
     "@radix-ui/react-slot": "^1.5.3",
     "@tailwindcss/vite": "^4.3.5",
     "@tiptap/extension-image": "^3.35.2",
@@ -24,9 +23,11 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/semver": "^7.8.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "lucide-react": "^1.91.0",
     "playwright": "^1.66.0",
     "prettier": "^3.10.3",
@@ -38,5 +39,16 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^8.4.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "semver": "^7.8.6"
+  },
+  "description": "Airo desktop agent builder",
+  "author": "Airo",
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "^8.1.8"
+    }
   }
 }
