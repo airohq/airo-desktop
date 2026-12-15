@@ -57,6 +57,7 @@ jobs:
             target: --linux --x64
     runs-on: ${{ matrix.os }}
     env:
+      MANUAL_MAC: ${{ matrix.os == 'macos-latest' && github.event_name == 'push' && vars.MANUAL_MAC_DEV == 'true' }}
       TEST_ONLY: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && vars.WINDOWS_TEST_ONLY_DEV == 'true' && matrix.os == 'windows-latest') }}
     defaults:
       run:
@@ -90,10 +91,7 @@ jobs:
           WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: |
           case "$RUNNER_OS" in
-            macOS)
-              if [[ "$AIRO_MANUAL_MAC" != true ]]; then
-                : "${CSC_LINK:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
-              fi ;;
+            macOS) : "${CSC_LINK:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}" ;;
             Windows) : "${WIN_CSC_LINK:?}" ;;
           esac
           npx --no-install electron-builder --config electron-builder.cjs ${{ matrix.target }} --publish never
