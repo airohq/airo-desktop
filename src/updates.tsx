@@ -47,6 +47,7 @@ export function Updates({
     current: "No newer version available",
     available: "Update available",
     downloading: `Downloading… ${state.percent}%`,
+    opened: "Finish installation in Finder",
     ready: "Restart to update",
     installing: "Restarting…",
     error: "Update failed",
@@ -91,6 +92,13 @@ export function Updates({
               </>
             )}
           </p>
+          {state.manualMac && (
+            <p className="hint">
+              {status === "opened"
+                ? "Save your work, quit Airo, then drag Airo into Applications and reopen it."
+                : "This development build opens a disk image for manual installation. macOS may ask you to approve the app."}
+            </p>
+          )}
           <label>
             Update channel
             <select
@@ -129,7 +137,7 @@ export function Updates({
               onClick={close}
               disabled={status === "installing"}
             >
-              {version ? "Later" : "Close"}
+              {version && status !== "opened" ? "Later" : "Close"}
             </Button>
             <Button
               disabled={busy || blocked}

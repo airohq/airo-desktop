@@ -2,7 +2,12 @@ import type { AppUpdater } from "electron-updater";
 import { gt, rcompare, valid } from "semver";
 import type { Channel, UpdateCommand, UpdateState } from "./api";
 
-type Release = { tag_name: string; draft: boolean; prerelease: boolean };
+type Release = {
+  assets?: { name: string; digest?: string }[];
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+};
 export function newest(releases: Release[], channel: Channel) {
   return releases
     .filter(
@@ -19,7 +24,7 @@ export function newest(releases: Release[], channel: Channel) {
 
 export type Preferences = Pick<UpdateState, "automatic" | "channel">;
 export function createUpdater(
-  engine: AppUpdater,
+  backend: AppUpdater | typeof import("./mac-update").downloadDmg,
   repo: string,
   current: string,
   preferences: Preferences,
@@ -37,7 +42,15 @@ export function createUpdater(
     return response.json();
   },
 ) {
-  let state: UpdateState = { current, ...preferences, status: "idle" };
+  const manual = typeof backend === "function" ? backend : undefined;
+  const engine = typeof backend === "function" ? undefined : backend;
+  let dmg: { url: string; digest: string } | undefined;
+  let state: UpdateState = {
+    current,
+    manualMac: !!manual,
+    ...preferences,
+    status: "idle",
+  };
   function set(
     status: UpdateState["status"],
     version?: string,
@@ -46,17 +59,18 @@ export function createUpdater(
     state = { ...state, status, version, percent };
     notify(state);
   }
-  engine.autoDownload = false;
-  engine.autoInstallOnAppQuit = false;
-  engine.allowDowngrade = false;
-  engine.on("download-progress", ({ percent }) =>
-    set("downloading", state.version, Math.round(percent)),
-  );
-  engine.on("error", (error) => {
-    console.error(error);
-    if (state.status === "installing") set("error");
-  });
-
+  if (engine) {
+    engine.autoDownload = false;
+    engine.autoInstallOnAppQuit = false;
+    engine.allowDowngrade = false;
+    engine.on("download-progress", ({ percent }) =>
+      set("downloading", state.version, Math.round(percent)),
+    );
+    engine.on("error", (error) => {
+      console.error(error);
+      if (state.status === "installing") set("error");
+    });
+  }
   async function command(action: UpdateCommand) {
     if (
       action === "state" ||
@@ -86,9 +100,22 @@ export function createUpdater(
       }
       if (action === "check" && state.status !== "ready") {
         set("checking");
-        const version = newest(await list(), state.channel);
+        dmg = undefined;
+        const releases = await list();
+        const version = newest(releases, state.channel);
         if (!version || !gt(version, current)) set("current");
-        else {
+        else if (manual) {
+          const name = `Airo-${version}-universal.dmg`;
+          const release = releases.find((r) => r.tag_name === "v" + version);
+          const digest = release?.assets?.find((a) => a.name === name)?.digest;
+          if (!digest || !/^sha256:[a-f0-9]{64}$/.test(digest))
+            throw Error("Missing DMG or SHA-256 digest");
+          dmg = {
+            url: `https://github.com/${repo}/releases/download/v${version}/${name}`,
+            digest,
+          };
+          set("available", version);
+        } else if (engine) {
           // Pin the manifest to the selected tag even if another build publishes mid-check.
           engine.setFeedURL({
             provider: "generic",
@@ -104,9 +131,16 @@ export function createUpdater(
         }
       } else if (action === "download" && state.status === "available") {
         set("downloading", state.version, 0);
-        await engine.downloadUpdate();
-        set("ready", state.version);
-      } else if (action === "install" && state.status === "ready") {
+        if (manual && dmg) {
+          await manual(dmg.url, dmg.digest, (percent) =>
+            set("downloading", state.version, percent),
+          );
+          set("opened", state.version);
+        } else if (engine) {
+          await engine.downloadUpdate();
+          set("ready", state.version);
+        }
+      } else if (engine && action === "install" && state.status === "ready") {
         set("installing", state.version);
         engine.quitAndInstall();
       }

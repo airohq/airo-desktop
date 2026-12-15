@@ -57,7 +57,7 @@ jobs:
             target: --linux --x64
     runs-on: ${{ matrix.os }}
     env:
-      TEST_ONLY: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && vars.LINUX_ONLY_DEV == 'true' && matrix.os != 'ubuntu-latest') }}
+      TEST_ONLY: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && vars.WINDOWS_TEST_ONLY_DEV == 'true' && matrix.os == 'windows-latest') }}
     defaults:
       run:
         shell: bash
@@ -79,6 +79,7 @@ jobs:
         run: npx --no-install electron-builder --config electron-builder.cjs ${{ matrix.target }} --publish never
       - if: env.TEST_ONLY != 'true'
         env:
+          AIRO_MANUAL_MAC: ${{ runner.os == 'macOS' && github.event_name == 'push' && vars.MANUAL_MAC_DEV == 'true' }}
           AIRO_RELEASE_REPO: ${{ github.repository }}
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
@@ -89,7 +90,10 @@ jobs:
           WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: |
           case "$RUNNER_OS" in
-            macOS) : "${CSC_LINK:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}" ;;
+            macOS)
+              if [[ "$AIRO_MANUAL_MAC" != true ]]; then
+                : "${CSC_LINK:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+              fi ;;
             Windows) : "${WIN_CSC_LINK:?}" ;;
           esac
           npx --no-install electron-builder --config electron-builder.cjs ${{ matrix.target }} --publish never
@@ -130,11 +134,15 @@ jobs:
           VERSION: ${{ needs.test.outputs.version }}
           PREVIOUS: ${{ needs.test.outputs.previous }}
         run: |
-          extensions=(AppImage)
+          extensions=(AppImage dmg)
           manifests=(latest-linux.yml)
-          if [[ "$GITHUB_EVENT_NAME" != push || "${{ vars.LINUX_ONLY_DEV == 'true' }}" != true ]]; then
-            extensions+=(dmg zip exe)
-            manifests+=(latest.yml latest-mac.yml)
+          if [[ "$GITHUB_EVENT_NAME" != push || "${{ vars.MANUAL_MAC_DEV == 'true' }}" != true ]]; then
+            extensions+=(zip)
+            manifests+=(latest-mac.yml)
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != push || "${{ vars.WINDOWS_TEST_ONLY_DEV == 'true' }}" != true ]]; then
+            extensions+=(exe)
+            manifests+=(latest.yml)
           fi
           for extension in "${extensions[@]}"; do
             test -s assets/Airo-"$VERSION"-*."$extension"

@@ -117,3 +117,60 @@ test("disabled polling, failed checks and manual retry", async (t) => {
   assert.equal((await command("check")).status, "error");
   assert.equal((await command("check")).status, "current");
 });
+
+test("manual Mac updates pin the universal DMG, report progress and never restart", async (t) => {
+  const name = `Airo-${build}-universal.dmg`;
+  const digest = "sha256:" + "a".repeat(64);
+  const asset = { name, digest };
+  const download = t.mock.fn(async (url, checksum, progress) => {
+    assert.equal(
+      url,
+      `https://github.com/example/desktop/releases/download/v${build}/${name}`,
+    );
+    assert.equal(checksum, digest);
+    progress(42);
+  });
+  const events = [];
+  const { command } = createUpdater(
+    download,
+    "example/desktop",
+    "0.1.0",
+    { channel: "dev", automatic: true },
+    () => {},
+    (s) => events.push(s),
+    async () => [{ ...releases[2], assets: [asset] }],
+  );
+  const offer = await command("check");
+  assert.equal(offer.manualMac, true);
+  assert.equal(offer.status, "available");
+  assert.equal(download.mock.callCount(), 0);
+  assert.equal((await command("download")).status, "opened");
+  assert.equal(events.at(-2).percent, 42);
+  assert.equal((await command("install")).status, "opened");
+  assert.equal(download.mock.callCount(), 1);
+  assert.equal((await command("stable")).status, "current");
+  await command("download");
+  assert.equal(download.mock.callCount(), 1);
+});
+
+test("Mac rejects a missing or invalid release digest before downloading", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const download = t.mock.fn();
+  const { command } = createUpdater(
+    download,
+    "example/desktop",
+    "0.1.0",
+    { channel: "dev", automatic: true },
+    () => {},
+    () => {},
+    async () => [
+      {
+        ...releases[2],
+        assets: [{ name: `Airo-${build}-universal.dmg`, digest: "invalid" }],
+      },
+    ],
+  );
+  assert.equal((await command("check")).status, "error");
+  await command("download");
+  assert.equal(download.mock.callCount(), 0);
+});

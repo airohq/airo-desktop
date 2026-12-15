@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execute } from "./cli";
 import { readFileSync, writeFileSync } from "node:fs";
+import { downloadDmg } from "./mac-update";
 import { autoUpdater } from "electron-updater";
 import { createUpdater, type Preferences } from "./updater";
 import type { UpdateState } from "./api";
@@ -83,10 +84,16 @@ function setupUpdates(win: BrowserWindow) {
     return;
   }
   const file = join(app.getPath("userData"), "updates.json");
-  const prefs: Preferences = { channel: "stable", automatic: true };
+  const manualMac =
+    process.platform === "darwin" && require("../package.json").manualMac;
+  const prefs: Preferences = {
+    channel: manualMac ? "dev" : "stable",
+    automatic: true,
+  };
   try {
     const saved = JSON.parse(readFileSync(file, "utf8"));
-    if (saved.channel === "dev") prefs.channel = "dev";
+    if (saved.channel === "dev" || saved.channel === "stable")
+      prefs.channel = saved.channel;
     if (saved.automatic === false) prefs.automatic = false;
   } catch {
     /* First launch or invalid preferences. */
@@ -95,7 +102,7 @@ function setupUpdates(win: BrowserWindow) {
     if (!win.isDestroyed()) win.webContents.send("update", state);
   }
   const updater = createUpdater(
-    autoUpdater,
+    manualMac ? downloadDmg : autoUpdater,
     repo,
     app.getVersion(),
     prefs,

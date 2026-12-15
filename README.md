@@ -56,9 +56,15 @@ Click the welcome bot or the bot in Agent settings to cycle through Calm, Happy,
 
 Install a GitHub release once to enable updates. On macOS, move Airo to Applications before launching it. Local builds and pull request artifacts have no update feed. Airo CLI updates remain separate.
 
-Open **Software updates** above the profile menu to choose Stable (default) or Development. Development includes published stable releases and newer builds from main. Switching to Stable waits for a version newer than the installed build. Airo checks after ten seconds and every four hours unless automatic checks are disabled. Use **Check for Updates…** in the application menu to check manually.
+Open **Software updates** above the profile menu to choose Stable or Development. Manual macOS Dev builds default to Development. Other builds default to Stable. Development includes published stable releases and newer builds from main. Switching to Stable waits for a version newer than the installed build. Airo checks after ten seconds and every four hours unless automatic checks are disabled. Use **Check for Updates…** in the application menu to check manually.
 
-**Later** leaves the update in the sidebar. Development prompts are limited to one per 24 hours. **Update now** downloads the update and **Restart now** installs it. Finish ongoing work and save edits first.
+**Later** leaves the update in the sidebar. Development prompts are limited to one per 24 hours. For automatic installers, **Update now** downloads the update and **Restart now** installs it. Finish ongoing work and save edits first.
+
+### Testing Airo on a Mac
+
+Download the universal DMG from [GitHub prereleases](https://github.com/airohq/airo-desktop/releases). Drag Airo into Applications. These development builds use an ad-hoc signature for Apple Silicon compatibility and have no Developer ID or notarization. If macOS cannot verify the developer, follow [Apple’s guidance](https://support.apple.com/en-us/102445) for a trusted app.
+
+When a newer build is offered, **Update now** downloads its DMG into a new Airo folder under Downloads, verifies the GitHub asset checksum and opens the disk image. Save your work, quit Airo and drag the new app into Applications to replace the previous copy. Reopen Airo. This manual step also applies when moving to the first Developer ID signed build.
 
 ### Publishing from GitHub Actions
 
@@ -78,6 +84,6 @@ Configure these Actions secrets before enabling releases.
 
 Before announcing the first release, install a signed build on each platform, opt into Development, publish a newer build and verify download, restart and the installed version. Switch back to Stable and verify that the next stable release is offered.
 
-While signing credentials are unavailable, set the Actions repository variable `LINUX_ONLY_DEV=true` to publish only Linux Dev updates. macOS and Windows builds remain temporary test artifacts without an update feed. Remove the variable when signing is configured. Stable releases always require all platforms.
+Set the Actions repository variable `MANUAL_MAC_DEV=true` to publish ad-hoc signed universal DMGs with manual installation for Dev builds. Set `WINDOWS_TEST_ONLY_DEV=true` to keep Windows Dev builds as temporary test artifacts. Remove each variable when signing is configured for that platform. Stable releases always require all platforms.
 
 With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable Ubuntu 22.04 runner starts the previous build with a fixture CLI, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app invokes the CLI on startup.

@@ -98,6 +98,7 @@ declare global {
 export type Channel = "stable" | "dev";
 export type UpdateState = {
   current: string;
+  manualMac: boolean;
   channel: Channel;
   automatic: boolean;
   status:
@@ -106,6 +107,7 @@ export type UpdateState = {
     | "current"
     | "available"
     | "downloading"
+    | "opened"
     | "ready"
     | "installing"
     | "error";
