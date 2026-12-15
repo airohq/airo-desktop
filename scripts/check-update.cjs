@@ -1,7 +1,7 @@
 // Run on a disposable Linux runner. The updater replaces this copy in place.
-const { _electron } = require("playwright");
+const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const {
   readFileSync,
@@ -11,6 +11,7 @@ const {
   unlinkSync,
 } = require("node:fs");
 const { join } = require("node:path");
+const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
 
 async function smoke() {
@@ -25,19 +26,37 @@ async function smoke() {
     { mode: 0o755 },
   );
   execFileSync(image, ["--appimage-extract"], { cwd: home, stdio: "ignore" });
-  const app = await _electron.launch({
-    executablePath: join(home, "squashfs-root", "airo-desktop"),
-    env: {
-      ...process.env,
-      HOME: home,
-      PATH: home + ":" + process.env.PATH,
-      APPIMAGE: image,
-      APPIMAGE_EXTRACT_AND_RUN: "1",
+  // Attach only to the renderer. The Electron main-process inspector blocks
+  // quitAndInstall while it waits for its debugger to disconnect.
+  const profile = join(home, "profile");
+  const portFile = join(profile, "DevToolsActivePort");
+  const app = spawn(
+    join(home, "squashfs-root", "airo-desktop"),
+    ["--remote-debugging-port=0", "--user-data-dir=" + profile],
+    {
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        HOME: home,
+        PATH: home + ":" + process.env.PATH,
+        APPIMAGE: image,
+        APPIMAGE_EXTRACT_AND_RUN: "1",
+      },
     },
-  });
-  app.process().stderr.on("data", (data) => process.stderr.write(data));
+  );
   try {
-    const page = await app.firstWindow();
+    for (
+      let i = 0;
+      i < 100 && !existsSync(portFile) && app.exitCode === null;
+      i++
+    )
+      await delay(200);
+    const port = readFileSync(portFile, "utf8").split("\n")[0];
+    const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port);
+    const context = browser.contexts()[0];
+    const page =
+      context.pages()[0] ||
+      (await context.waitForEvent("page", { timeout: 15000 }));
     page.setDefaultTimeout(90000);
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click();
@@ -62,7 +81,8 @@ async function smoke() {
       .waitFor({ timeout: 180000 });
     assert.equal((await state()).status, "ready");
     unlinkSync(marker);
-    const closed = app.waitForEvent("close", { timeout: 60000 });
+    console.log("Download ready");
+    const closed = once(app, "exit", { signal: AbortSignal.timeout(30000) });
     await click("Restart now");
     await closed;
     assert.equal(
@@ -74,7 +94,7 @@ async function smoke() {
     assert.ok(existsSync(marker), "Updated app did not restart");
     console.log("Restart confirmed");
   } finally {
-    await app.close().catch(() => {});
+    if (app.exitCode === null) app.kill();
   }
 }
 smoke().catch((error) => {
