@@ -143,6 +143,12 @@ jobs:
             tr -d '\r' < "assets/$manifest" | grep -Fx "version: $VERSION"
           done
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # A newer push can finish first. Never publish a stale Dev build over it.
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ "$head" != "$GITHUB_SHA" ]]; then
+              echo "::notice::Main has advanced. Keeping this build as Actions artifacts."
+              exit 0
+            fi
             gh release create "v$VERSION" assets/* --target "$GITHUB_SHA" --title "Airo $VERSION" \
               --prerelease --latest=false --notes "Development build from $GITHUB_SHA"
             node scripts/release.cjs cleanup

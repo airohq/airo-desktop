@@ -22,7 +22,7 @@ async function smoke() {
   // Airo invokes the CLI when restoring the account on every launch.
   writeFileSync(
     join(home, "airo"),
-    '#!/bin/sh\ntouch "$HOME/started"\nexit 1\n',
+    '#!/bin/sh\necho "$PPID" > "$HOME/started"\nexit 1\n',
     { mode: 0o755 },
   );
   execFileSync(image, ["--appimage-extract"], { cwd: home, stdio: "ignore" });
@@ -93,11 +93,24 @@ async function smoke() {
     for (let i = 0; i < 60 && !existsSync(marker); i++) await delay(500);
     assert.ok(existsSync(marker), "Updated app did not restart");
     console.log("Restart confirmed");
+    // Close only the restarted fixture app, which is detached from Playwright.
+    const pid = Number(readFileSync(marker, "utf8"));
+    assert.ok(Number.isInteger(pid) && pid > 1);
+    assert.ok(
+      readFileSync(`/proc/${pid}/environ`, "utf8")
+        .split("\0")
+        .includes("HOME=" + home),
+    );
+    process.kill(pid, "SIGTERM");
   } finally {
     if (app.exitCode === null) app.kill();
   }
 }
-smoke().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+// The renderer connection may retain handles after the original browser exits.
+smoke().then(
+  () => process.exit(0),
+  (error) => {
+    console.error(error);
+    process.exit(1);
+  },
+);

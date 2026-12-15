@@ -68,7 +68,7 @@ Configure these Actions secrets before enabling releases.
 | Windows | `WIN_CSC_LINK` (base64 code-signing PFX with private key), `WIN_CSC_KEY_PASSWORD` |
 
 - Pull requests build unsigned test artifacts retained for seven days. No release is published.
-- A push to main publishes a prerelease after tests and all three builds succeed. The first Dev series uses the version in package.json. After a stable release, builds target the next minor version, e.g. `v0.2.0-dev.20261215123045` (UTC). Cleanup removes older matching prereleases and tags, keeping ten.
+- Each push to main builds all platforms. After tests and packaging succeed, the current main commit publishes a prerelease. Superseded commits keep their Actions artifacts. The first Dev series uses the version in package.json. After a stable release, builds target the next minor version, e.g. `v0.2.0-dev.20261215123045` (UTC). Cleanup removes older matching prereleases and tags, keeping ten.
 - For Stable, run **Actions → Desktop builds → Run workflow** on main with a higher version such as `0.2.0` or `0.2.1`. Review the draft, add highlights and any direct commits missing from GitHub's PR summaries, then publish. Notes start at the highest published stable tag. Labels `feature`, `enhancement`, `bug` and `fix` group merged PRs.
 - Keep the universal macOS DMG and ZIP, x64 Windows NSIS installer, x64 Linux AppImage, block maps and all three latest YAML manifests attached to each release. The updater chooses the highest eligible version and reads its platform manifest from that specific tag.
 
@@ -76,4 +76,4 @@ Before announcing the first release, install a signed build on each platform, op
 
 While signing credentials are unavailable, set the Actions repository variable `LINUX_ONLY_DEV=true` to publish only Linux Dev updates. macOS and Windows builds remain temporary test artifacts without an update feed. Remove the variable when signing is configured. Stable releases always require all platforms.
 
-With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable runner starts the previous build with a fixture CLI, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app invokes the CLI on startup.
+With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable Ubuntu 22.04 runner starts the previous build with a fixture CLI, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app invokes the CLI on startup.
