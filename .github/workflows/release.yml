@@ -78,9 +78,13 @@ jobs:
       - run: npm run build
       - if: env.TEST_ONLY == 'true'
         run: npx --no-install electron-builder --config electron-builder.cjs ${{ matrix.target }} --publish never
-      - if: env.TEST_ONLY != 'true'
+      - if: env.MANUAL_MAC == 'true'
         env:
-          AIRO_MANUAL_MAC: ${{ runner.os == 'macOS' && github.event_name == 'push' && vars.MANUAL_MAC_DEV == 'true' }}
+          AIRO_MANUAL_MAC: 'true'
+          AIRO_RELEASE_REPO: ${{ github.repository }}
+        run: npx --no-install electron-builder --config electron-builder.cjs ${{ matrix.target }} --publish never
+      - if: env.TEST_ONLY != 'true' && env.MANUAL_MAC != 'true'
+        env:
           AIRO_RELEASE_REPO: ${{ github.repository }}
           CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
