@@ -1,5 +1,12 @@
 import { spawn } from "node:child_process";
-import type { Action, Agent, Choice, Workspace } from "./api";
+import type {
+  Action,
+  Agent,
+  Choice,
+  Trigger,
+  TriggerConnection,
+  Workspace,
+} from "./api";
 
 export function choices(table = ""): Choice {
   const names: string[] = [];
@@ -26,10 +33,46 @@ type Resource = {
   };
   status?: { conditions?: { type: string; status: string }[] };
 };
-function parseAgent(a: Resource): Agent {
+type TriggerResource = Pick<Resource, "metadata" | "status"> & {
+  spec: {
+    target: { agentRef: { name: string } };
+    connectionRef: { name: string };
+    filter?: string;
+    from?: string[];
+    reply?: { mode?: string };
+  };
+};
+
+function groupTriggers(raw: string) {
+  const groups = new Map<string, Trigger[]>();
+  const items: TriggerResource[] = JSON.parse(raw).items ?? [];
+  for (const { metadata, spec, status } of items) {
+    const agent = spec.target.agentRef.name;
+    const triggers = groups.get(agent) ?? [];
+    const ready = status?.conditions?.find((c) => c.type === "Ready")?.status;
+    triggers.push({
+      name: metadata.name,
+      connection: spec.connectionRef.name,
+      filter: spec.filter ?? "",
+      from: spec.from ?? ["member"],
+      reply: spec.reply?.mode || "Connection default",
+      readiness:
+        ready === "True"
+          ? "Ready"
+          : ready === "False"
+            ? "Not ready"
+            : "Unknown",
+    });
+    groups.set(agent, triggers);
+  }
+  return groups;
+}
+
+function parseAgent(a: Resource, triggers: Trigger[] | null): Agent {
   const spec = a.spec.template?.inline;
   return {
     name: a.metadata.name,
+    triggers,
     prompt: spec ? (spec.systemPrompt ?? "") : null,
     model: spec?.modelConfig?.name ?? "",
     skills: spec?.skills?.map((s) => s.name) ?? [],
@@ -82,6 +125,22 @@ export async function execute(a: Action, signal: AbortSignal) {
     if (!ok) throw Error(err.trim() || out.trim() || "Airo command failed");
     return out;
   }
+  async function listAgents(args: string[], flags: string[] = []) {
+    const [raw, groups] = await Promise.all([
+      run([...args, "agent", "list", "-o", "json", ...flags]),
+      run([...args, "trigger", "list", "-o", "json", "--request-timeout=12s"])
+        .then(groupTriggers)
+        .catch((error) => {
+          if (signal.aborted) throw error;
+          // Older CLIs and restricted projects can still list agents.
+          return null;
+        }),
+    ]);
+    const items: Resource[] = JSON.parse(raw).items ?? [];
+    return items.map((a) =>
+      parseAgent(a, groups ? (groups.get(a.metadata.name) ?? []) : null),
+    );
+  }
   if (a.op === "accounts") return choices(await run(["account", "list"]));
   if (a.op === "load") {
     if (
@@ -117,13 +176,13 @@ export async function execute(a: Action, signal: AbortSignal) {
         w.project.current,
       ];
       const [agents, servers] = await Promise.all([
-        run([...args, "agent", "list", "-o", "json"]),
+        listAgents(args),
         run([...args, "mcp", "list"]).catch((e) => {
           w.warning = e.message;
           return "";
         }),
       ]);
-      w.agents = (JSON.parse(agents).items ?? []).map(parseAgent);
+      w.agents = agents;
       w.servers = choices(servers).names;
     } catch (e) {
       if (signal.aborted) throw e;
@@ -149,19 +208,69 @@ export async function execute(a: Action, signal: AbortSignal) {
     return;
   }
   args.push("--project", name(a.scope.project));
-  if (a.op === "agents") {
-    const raw = await run([
-      ...args,
-      "agent",
-      "list",
-      "-o",
-      "json",
-      "--request-timeout=12s",
+  if (a.op === "connections") {
+    const list = (kind: string) =>
+      run([...args, kind, "list", "-o", "json", "--request-timeout=12s"]);
+    const [connections, connectors] = await Promise.all([
+      list("connection"),
+      list("connector").catch((error) => {
+        if (signal.aborted) throw error;
+        return "{}"; // Custom filters work without access to connector presets.
+      }),
     ]);
-    return (JSON.parse(raw).items ?? []).map(parseAgent);
+    const presets = new Map<string, TriggerConnection["presets"]>();
+    for (const item of JSON.parse(connectors).items ?? []) {
+      presets.set(
+        item.metadata.name,
+        (item.status?.presets ?? []).map(
+          ({ name, description }: TriggerConnection["presets"][number]) => ({
+            name,
+            description,
+          }),
+        ),
+      );
+    }
+    const options: TriggerConnection[] = [];
+    for (const item of JSON.parse(connections).items ?? []) {
+      options.push({
+        name: item.metadata.name,
+        presets: presets.get(item.spec.connectorRef.name) ?? [],
+        reply: item.status?.reply,
+      });
+    }
+    return options;
   }
+  if (a.op === "agents") return listAgents(args, ["--request-timeout=12s"]);
   const agent = name(a.agent);
   switch (a.op) {
+    case "deleteTrigger": {
+      const trigger = name(a.name);
+      const raw = await run([...args, "trigger", "get", trigger, "-o", "json"]);
+      const resource: TriggerResource = JSON.parse(raw);
+      if (resource.spec.target.agentRef.name !== agent)
+        throw Error("This trigger no longer targets the selected agent.");
+      await run([...args, "trigger", "delete", trigger]);
+      return;
+    }
+    case "createTrigger":
+      if (!!a.preset === !!a.filter.trim() || a.preset.includes(","))
+        throw Error("Choose one event preset or enter a custom filter.");
+      await run([
+        ...args,
+        "trigger",
+        "create",
+        name(a.name),
+        "--agent",
+        agent,
+        "--connection",
+        name(a.connection),
+        ...(a.preset
+          ? ["--on", name(a.preset)]
+          : ["--filter=" + a.filter.trim()]),
+        ...(a.reply ? ["--reply", name(a.reply)] : []),
+        "--wait=false",
+      ]);
+      return;
     case "create":
     case "update":
       await run(

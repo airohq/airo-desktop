@@ -1,7 +1,10 @@
 import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
+import { TriggerFields } from "./trigger-fields";
 import { SessionList } from "./session-list";
 import {
+  additions,
+  type ItemKind,
   AgentDetails,
   AgentSettings,
   type SettingsUpdate,
@@ -23,7 +26,13 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "./ui/button";
-import type { Choice, Message, Session, Workspace } from "./api";
+import type {
+  Choice,
+  Message,
+  Session,
+  TriggerConnection,
+  Workspace,
+} from "./api";
 import "./style.css";
 
 const { request } = window.airo;
@@ -183,7 +192,6 @@ function WorkspaceView({
   };
   const [query, search] = useState("");
   const [prompt, edit] = useState("");
-  const [skill, setSkill] = useState("");
   const [draft, compose] = useState("");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [id, resume] = useState("");
@@ -208,7 +216,8 @@ function WorkspaceView({
     setHistoryOpen(false);
     historyButton.current?.focus();
   }
-  const [form, setForm] = useState<"agent" | "project">();
+  const [form, setForm] = useState<"agent" | "project" | ItemKind>();
+  const [connections, setConnections] = useState<TriggerConnection[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [finding, find] = useState(false);
   const [pull, setPull] = useState(0);
@@ -244,9 +253,7 @@ function WorkspaceView({
   };
   const target = { scope, agent };
   function discard() {
-    return (
-      !(dirty || draft || skill) || confirm("Discard unsaved edits and drafts?")
-    );
+    return !(dirty || draft) || confirm("Discard unsaved edits and drafts?");
   }
   function openSession(next: string) {
     if (next && next === id) return;
@@ -296,7 +303,6 @@ function WorkspaceView({
     select(active?.name ?? "");
     edit(active?.prompt ?? "");
     if (!keepChat || !active) {
-      setSkill("");
       manage(false);
       reset();
       setSessions([]);
@@ -337,7 +343,7 @@ function WorkspaceView({
         if (stale) return;
         const current = agents.find((a) => a.name === agent);
         if (agent && !current) {
-          if (dirty || draft || skill) return;
+          if (dirty || draft) return;
           manage(false);
           select("");
           reset();
@@ -367,7 +373,6 @@ function WorkspaceView({
     form,
     dirty,
     !!draft,
-    !!skill,
   ]);
 
   function pullToRefresh(e: React.WheelEvent<HTMLDivElement>) {
@@ -395,7 +400,6 @@ function WorkspaceView({
     gesture.armed = false;
     setPull(0);
     if (discard()) {
-      setSkill("");
       void run("Refreshing", () => load(agent, true));
     }
   }
@@ -405,7 +409,6 @@ function WorkspaceView({
     manage(false);
     select(name);
     edit(w?.agents.find((a) => a.name === name)?.prompt ?? "");
-    setSkill("");
     setSessions([]);
     void run("Loading sessions", async () =>
       setSessions(await request({ op: "sessions", scope, agent: name })),
@@ -459,14 +462,27 @@ function WorkspaceView({
       }
     });
   }
-  function tool(kind: "skill" | "mcp", value: string, add: boolean) {
-    void run({ kind, value, add }, async () => {
-      try {
-        await request({ op: "tool", ...target, kind, value, add });
-        if (kind === "skill" && add) setSkill("");
-      } finally {
-        await load(agent, true);
-      }
+  async function refreshAgents() {
+    const agents = await request({ op: "agents", scope });
+    setW((prev) => prev && { ...prev, agents });
+  }
+  function removeItem(kind: ItemKind, value: string) {
+    if (
+      kind === "trigger" &&
+      !confirm(
+        'Delete trigger "' +
+          value +
+          '"? It will stop sending events to ' +
+          agent +
+          ".",
+      )
+    )
+      return;
+    void run({ kind, value }, async () => {
+      if (kind === "trigger")
+        await request({ op: "deleteTrigger", ...target, name: value });
+      else await request({ op: "tool", ...target, kind, value, add: false });
+      await refreshAgents();
     });
   }
   // The CLI has already switched kubeconfig. Never return to the old
@@ -478,12 +494,61 @@ function WorkspaceView({
       leave();
     }
   }
+  function addItem(kind: ItemKind) {
+    warn("");
+    if (kind !== "trigger") {
+      setForm(kind);
+      return;
+    }
+    void run("Loading connections", async () => {
+      const options = await request({ op: "connections", scope });
+      if (!options.length)
+        throw Error(
+          "No connections available. Create a connection with airo connection create first.",
+        );
+      setConnections(options);
+      setForm("trigger");
+    });
+  }
   function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
     const get = (k: string) => String(fields.get(k) ?? "").trim();
     const name = get("name");
+    if (form === "skill" || form === "mcp") {
+      void run(
+        form === "skill" ? "Adding skill" : "Adding MCP server",
+        async () => {
+          await request({
+            op: "tool",
+            ...target,
+            kind: form,
+            value: name,
+            add: true,
+          });
+          dialog.current?.close();
+          setForm(undefined);
+          await refreshAgents();
+        },
+      );
+      return;
+    }
     void run("Creating " + form, async () => {
+      if (form === "trigger") {
+        await request({
+          op: "createTrigger",
+          ...target,
+          name,
+          connection: get("connection"),
+          preset: fields.has("filter") ? "" : get("event"),
+          filter: get("filter"),
+          reply: get("reply"),
+        });
+        dialog.current?.close();
+        setForm(undefined);
+        await refreshAgents();
+        return;
+      }
       if (form === "project") await request({ op: "project", scope, name });
       else
         await request({
@@ -501,6 +566,13 @@ function WorkspaceView({
       else await load(name);
     });
   }
+  const addition =
+    form && form !== "agent" && form !== "project"
+      ? additions[form]
+      : undefined;
+  const availableServers = w.servers.filter(
+    (name) => !selected?.servers.includes(name),
+  );
   const filtered = w.agents.filter((a) =>
     a.name.toLowerCase().includes(query.toLowerCase()),
   );
@@ -671,12 +743,10 @@ function WorkspaceView({
               <AgentSettings
                 agent={selected}
                 bot={bot}
-                servers={w.servers}
                 prompt={prompt}
-                skill={skill}
                 edit={edit}
-                setSkill={setSkill}
-                tool={tool}
+                add={addItem}
+                remove={removeItem}
                 pending={pending}
                 failed={error ? failedUpdate?.kind : undefined}
                 save={() =>
@@ -686,10 +756,8 @@ function WorkspaceView({
                   })
                 }
                 back={() => {
-                  if ((dirty || skill) && !confirm("Discard unsaved settings?"))
-                    return;
+                  if (dirty && !confirm("Discard unsaved settings?")) return;
                   edit(selected.prompt ?? "");
-                  setSkill("");
                   manage(false);
                 }}
               />
@@ -855,18 +923,67 @@ function WorkspaceView({
             <form onSubmit={create}>
               <fieldset disabled={!!busy}>
                 <div className="dialog-title">
-                  {form === "agent" ? <Avatar /> : <Folder />}
-                  <h1>New {form}</h1>
+                  {addition ? (
+                    <addition.Icon />
+                  ) : form === "agent" ? (
+                    <Avatar />
+                  ) : (
+                    <Folder />
+                  )}
+                  <h1>{addition?.label ?? "New " + form}</h1>
                 </div>
-                <label>
-                  Name
-                  <input
-                    name="name"
-                    required
-                    pattern="[a-z0-9][a-z0-9.\-]*"
-                    defaultValue={form === "project" ? scope.tenant + "-" : ""}
-                  />
-                </label>
+                {form === "trigger" && (
+                  <p className="hint break-all">
+                    Send events to <strong>{agent}</strong>
+                  </p>
+                )}
+                {form === "skill" ? (
+                  <label>
+                    Skill source
+                    <input
+                      name="name"
+                      required
+                      pattern=".*\S.*"
+                      placeholder="owner/repo@skill"
+                    />
+                  </label>
+                ) : form === "mcp" ? (
+                  <label>
+                    MCP server
+                    <select
+                      name="name"
+                      required
+                      defaultValue=""
+                      disabled={!availableServers.length}
+                    >
+                      <option disabled value="">
+                        {availableServers.length
+                          ? "Choose an MCP server"
+                          : w.servers.length
+                            ? "All servers connected"
+                            : "No project MCPs"}
+                      </option>
+                      {availableServers.map((server) => (
+                        <option key={server}>{server}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label>
+                    Name
+                    <input
+                      name="name"
+                      required
+                      pattern="[a-z0-9][a-z0-9.\-]*"
+                      defaultValue={
+                        form === "project" ? scope.tenant + "-" : ""
+                      }
+                    />
+                  </label>
+                )}
+                {form === "trigger" && (
+                  <TriggerFields connections={connections} />
+                )}
                 {form === "agent" && (
                   <>
                     <label>
@@ -892,7 +1009,9 @@ function WorkspaceView({
                   >
                     Cancel
                   </Button>
-                  <Button>Create</Button>
+                  <Button disabled={form === "mcp" && !availableServers.length}>
+                    {addition ? "Add" : "Create"}
+                  </Button>
                 </div>
               </fieldset>
             </form>

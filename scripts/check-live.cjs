@@ -26,10 +26,10 @@ async function check() {
       await p.getByRole("button", { name: "Agent settings" }).click();
       assert.ok(await p.getByLabel("Instruction").innerText());
       await p.getByRole("tab", { name: "Access" }).click();
-      await p.getByLabel("Connect MCP").waitFor();
+      await p.getByRole("button", { name: "Add MCP server" }).waitFor();
       await p.getByRole("button", { name: "Search agents" }).click();
       await p.getByRole("tab", { name: "Knowledge" }).click();
-      await p.getByPlaceholder("owner/repo@skill").waitFor();
+      await p.getByRole("button", { name: "Add skill" }).waitFor();
       await p.getByRole("button", { name: "Back to chat" }).click();
       await p.getByRole("button", { name: "Sessions", exact: true }).click();
       const history = p.locator(".session-list button");

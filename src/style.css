@@ -106,6 +106,27 @@ button {
 select {
   text-overflow: ellipsis;
 }
+@media (forced-colors: none) {
+  dialog select {
+    appearance: none;
+    padding-right: 34px;
+  }
+  dialog label:has(> select) {
+    position: relative;
+  }
+  dialog label:has(> select)::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    bottom: 16px;
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+}
 .search {
   width: auto;
   margin: 0 14px;
@@ -422,28 +443,6 @@ footer:has(:popover-open) .user-trigger,
 }
 .photo-options button + button {
   width: auto;
-}
-.mcp-select {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border-radius: 8px;
-}
-.mcp-select svg {
-  pointer-events: none;
-  flex: none;
-  color: var(--muted);
-}
-.mcp-select svg {
-  position: absolute;
-  right: 11px;
-}
-.mcp-select select {
-  appearance: none;
-  padding-right: 34px;
-}
-.mcp-select select {
-  height: 36px;
 }
 .settings input {
   height: 36px;
@@ -955,8 +954,7 @@ dialog .error {
   gap: 7px;
 }
 .summary > p,
-.summary > ul,
-.editor [role="tabpanel"] > ul {
+.summary > ul {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 13px;
@@ -969,6 +967,39 @@ dialog .error {
   white-space: pre-wrap;
   line-height: 1.6;
 }
+.triggers summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  cursor: pointer;
+}
+.triggers summary strong {
+  font-weight: 550;
+}
+.triggers summary svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.triggers summary span {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.triggers details[open] svg {
+  transform: rotate(180deg);
+}
+.triggers dt {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.triggers code {
+  user-select: text;
+}
 .instruction-summary {
   font-size: 13px;
   padding: 11px 13px;
@@ -978,8 +1009,7 @@ dialog .error {
   max-height: 13em;
   overflow: auto;
 }
-.summary > ul > li + li,
-.editor [role="tabpanel"] > ul > li + li {
+.summary > ul > li + li {
   border-top: 1px solid var(--line);
 }
 .editor {
@@ -1044,6 +1074,7 @@ dialog .error {
 }
 .editor [role="tablist"] {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin: 16px 0 20px;
   border-bottom: 1px solid var(--line);
@@ -1068,27 +1099,20 @@ dialog .error {
   gap: 15px;
   min-width: 0;
 }
-.editor [role="tabpanel"] > ul > li,
-.add-skill {
+.editor .summary > ul > li {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.editor [role="tabpanel"] > ul > li {
   padding: 10px 14px;
 }
-.editor [role="tabpanel"] > ul > li span {
+.editor .summary li > :is(span, details) {
   flex: 1;
-  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .editor .hint,
 .edit-warning {
   font-size: 13px;
   color: var(--muted);
-}
-.editor .add-skill button {
-  height: 36px;
-  border-radius: 10px;
 }
 .editor [role="tabpanel"]:has(.instruction) {
   display: flex;
@@ -1255,7 +1279,7 @@ main:has(.expanded) > aside,
 .editor li[aria-busy="true"] {
   background: color-mix(in srgb, var(--tint) 42%, transparent);
 }
-.editor [role="tabpanel"] > ul {
+.editor .summary > ul {
   overflow: hidden;
 }
 .editor li[aria-busy="true"] small {

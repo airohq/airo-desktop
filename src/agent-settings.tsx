@@ -12,9 +12,10 @@ import {
   Settings,
   TextAlignStart,
   Trash2,
+  Zap,
   X,
 } from "lucide-react";
-import type { Agent } from "./api";
+import type { Agent, Trigger } from "./api";
 import { InteractiveBot } from "./interactive-bot";
 import { Button } from "./ui/button";
 
@@ -68,6 +69,150 @@ function Managed() {
   );
 }
 
+function TriggerDetails({ t }: { t: Trigger }) {
+  return (
+    <details>
+      <summary>
+        <strong>{t.name}</strong>
+        <ChevronDown size={15} />
+        <span>
+          <i className={t.readiness === "Ready" ? "ready" : ""} />
+          {t.readiness} · {t.connection}
+        </span>
+      </summary>
+      <dl>
+        <dt>Event filter</dt>
+        <dd>
+          {t.filter ? (
+            <code>{t.filter}</code>
+          ) : (
+            "All events from allowed senders"
+          )}
+        </dd>
+        <dt>Allowed senders</dt>
+        <dd>{t.from.join(", ")}</dd>
+        <dt>Replies</dt>
+        <dd>{t.reply}</dd>
+      </dl>
+    </details>
+  );
+}
+
+export const additions = {
+  skill: { label: "Add skill", Icon: BookOpen },
+  mcp: { label: "Add MCP server", Icon: Plug },
+  trigger: { label: "Add trigger", Icon: Zap },
+};
+export type ItemKind = keyof typeof additions;
+type Controls = {
+  add: (kind: ItemKind) => void;
+  remove: (kind: ItemKind, value: string) => void;
+  pending?: SettingsUpdate;
+};
+
+function ItemList({
+  agent,
+  kind,
+  controls,
+  dirty = false,
+}: {
+  agent: Agent;
+  kind: ItemKind;
+  controls?: Controls;
+  dirty?: boolean;
+}) {
+  const { label, Icon } = additions[kind];
+  const { title, items, empty } = {
+    skill: { title: "Skills", items: agent.skills, empty: "No skills added" },
+    mcp: {
+      title: "MCP servers",
+      items: agent.servers,
+      empty: "No servers connected",
+    },
+    trigger: {
+      title: "Triggers",
+      items: agent.triggers,
+      empty: agent.triggers
+        ? "No triggers configured"
+        : "Couldn’t load triggers",
+    },
+  }[kind];
+  const disabled = dirty && kind !== "trigger";
+  const pending = controls?.pending;
+  return (
+    <div className={"summary " + (kind === "trigger" ? "triggers" : "")}>
+      <h3>
+        <Icon /> {title}
+        {controls && (
+          <Button
+            className="ml-auto"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => controls.add(kind)}
+          >
+            <Plus /> {label}
+          </Button>
+        )}
+      </h3>
+      {items?.length ? (
+        <ul>
+          {items.map((item) => {
+            const name = typeof item === "string" ? item : item.name;
+            const removing = pending?.kind === kind && pending.value === name;
+            return (
+              <li key={name} aria-busy={removing}>
+                {typeof item === "string" ? (
+                  <>
+                    {controls && <Icon size={16} />}
+                    <span>{name}</span>
+                  </>
+                ) : (
+                  <TriggerDetails t={item} />
+                )}
+                {controls &&
+                  (removing ? (
+                    <small>
+                      <LoaderCircle
+                        size={14}
+                        className="motion-safe:animate-spin"
+                      />{" "}
+                      Removing…
+                    </small>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={"Remove " + name}
+                      title={"Remove " + name}
+                      disabled={disabled}
+                      onClick={() => controls.remove(kind, name)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  ))}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="hint">{empty}</p>
+      )}
+      {disabled && (
+        <p className="edit-warning">
+          Save your instruction before changing{" "}
+          {kind === "skill" ? "skills" : "MCP connections"}.
+        </p>
+      )}
+      {controls && kind === "mcp" && (
+        <div className="footnote">
+          Tools run with the connector app’s permissions.
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AgentDetails({
   agent,
   bot,
@@ -110,94 +255,52 @@ export function AgentDetails({
               <MarkdownText text={agent.prompt || "No instruction"} />
             </div>
           </div>
-          {[
-            {
-              name: "Skills",
-              items: agent.skills,
-              Icon: BookOpen,
-              empty: "No skills added",
-            },
-            {
-              name: "MCP servers",
-              items: agent.servers,
-              Icon: Plug,
-              empty: "No servers connected",
-            },
-          ].map(({ name, items, Icon, empty }) => (
-            <div className="summary" key={name}>
-              <h3>
-                <Icon />
-                {name}
-              </h3>
-              {items.length ? (
-                <ul>
-                  {items.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="hint">{empty}</p>
-              )}
-            </div>
-          ))}
+          <ItemList agent={agent} kind="skill" />
+          <ItemList agent={agent} kind="mcp" />
         </>
       )}
+      <ItemList agent={agent} kind="trigger" />
     </aside>
   );
 }
 
-const tabs = ["General", "Knowledge", "Access"] as const;
+const tabs = ["General", "Knowledge", "Access", "Routines"] as const;
 export type SettingsUpdate =
-  | { kind: "instruction" }
-  | { kind: "skill" | "mcp"; value: string; add: boolean };
-type EditorProps = Identity & {
-  pending?: SettingsUpdate;
-  failed?: SettingsUpdate["kind"];
-  servers: string[];
-  prompt: string;
-  skill: string;
-  edit: (value: string) => void;
-  setSkill: (value: string) => void;
-  save: () => void;
-  tool: (kind: "skill" | "mcp", name: string, add: boolean) => void;
-  back: () => void;
-};
+  { kind: "instruction" } | { kind: ItemKind; value: string };
+type EditorProps = Identity &
+  Controls & {
+    failed?: SettingsUpdate["kind"];
+    prompt: string;
+    edit: (value: string) => void;
+    save: () => void;
+    back: () => void;
+  };
 export function AgentSettings({
   agent,
   bot,
-  servers,
   prompt,
-  skill,
   edit,
-  setSkill,
   save,
-  tool,
+  add,
+  remove,
   pending,
   failed,
   back,
 }: EditorProps) {
+  const controls = { add, remove, pending };
   const [index, select] = useState(0);
   const [expanded, expand] = useState(false);
   const canSave =
     index === 0 && agent.prompt !== prompt && !!prompt.trim() && !pending;
   const dirty = agent.prompt !== prompt;
-  const skills = index === 1;
-  const kind = skills ? "skill" : "mcp";
-  const items = skills ? agent.skills : agent.servers;
-  const Icon = skills ? BookOpen : Plug;
-  const current = index === 0 ? "instruction" : kind;
-  const updating = pending?.kind === kind ? pending : undefined;
-  const row =
-    updating && skills && updating.add
-      ? updating.value.split("@").pop() || updating.value
-      : updating?.value;
-  const visible =
-    updating?.add && row && !items.includes(row) ? [row, ...items] : items;
+  const current =
+    agent.prompt === null
+      ? "trigger"
+      : (["instruction", "skill", "mcp", "trigger"] as const)[index];
   const status =
     pending?.kind === "instruction"
       ? "Saving instruction"
-      : (updating?.add ? "Saving " : "Removing ") + (skills ? "skill" : "MCP");
-  const addSkill = skills && !!skill.trim();
+      : "Removing " + (current === "mcp" ? "MCP" : current);
 
   return (
     <section
@@ -224,9 +327,9 @@ export function AgentSettings({
             <ArrowLeft /> Back to chat
           </Button>
         )}
-        {agent.prompt !== null && (
+        {(agent.prompt !== null || pending || failed) && (
           <div>
-            {index === 0 && (
+            {current === "instruction" && (
               <Button
                 disabled={!!pending}
                 size="icon-sm"
@@ -260,15 +363,6 @@ export function AgentSettings({
                 <Button size="sm" disabled={!canSave} onClick={save}>
                   Save
                 </Button>
-              ) : addSkill ? (
-                <Button
-                  size="sm"
-                  form="add-skill"
-                  type="submit"
-                  disabled={dirty}
-                >
-                  Add skill
-                </Button>
               ) : failed === current ? (
                 <span className="save-failed">Update failed</span>
               ) : (
@@ -284,7 +378,10 @@ export function AgentSettings({
       <div className="editor-content" inert={!!pending}>
         <Profile agent={agent} bot={bot} />
         {agent.prompt === null ? (
-          <Managed />
+          <>
+            <Managed />
+            <ItemList agent={agent} kind="trigger" controls={controls} />
+          </>
         ) : (
           <>
             <div role="tablist" aria-label="Agent configuration">
@@ -321,103 +418,17 @@ export function AgentSettings({
               role="tabpanel"
               aria-labelledby={"agent-tab-" + index}
             >
-              {index === 0 ? (
+              {current === "instruction" ? (
                 <React.Suspense fallback={null}>
                   <Instruction key={agent.name} value={prompt} edit={edit} />
                 </React.Suspense>
               ) : (
-                <>
-                  <h3>
-                    <Icon />
-                    {skills ? "Skills" : "MCP servers"}
-                  </h3>
-                  {skills ? (
-                    <form
-                      id="add-skill"
-                      className="add-skill"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!dirty && skill.trim())
-                          tool(kind, skill.trim(), true);
-                      }}
-                    >
-                      <input
-                        aria-label="Skill source"
-                        placeholder="owner/repo@skill"
-                        value={skills && updating?.add ? "" : skill}
-                        onChange={(e) => setSkill(e.target.value)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={dirty || !skill.trim()}
-                      >
-                        <Plus />
-                        Add
-                      </Button>
-                    </form>
-                  ) : (
-                    <div className="mcp-select">
-                      <select
-                        aria-label="Connect MCP"
-                        disabled={dirty || !servers.length}
-                        value=""
-                        onChange={(e) => tool(kind, e.target.value, true)}
-                      >
-                        <option disabled value="">
-                          {servers.length ? "Connect MCP" : "No project MCPs"}
-                        </option>
-                        {servers.map((s) => (
-                          <option key={s} disabled={items.includes(s)}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={15} />
-                    </div>
-                  )}
-                  {visible.length ? (
-                    <ul>
-                      {visible.map((v) => (
-                        <li key={v} aria-busy={row === v}>
-                          <Icon size={16} />
-                          <span>{v}</span>
-                          {row === v ? (
-                            <small>
-                              <LoaderCircle
-                                size={14}
-                                className="motion-safe:animate-spin"
-                              />
-                              {updating?.add ? "Adding…" : "Removing…"}
-                            </small>
-                          ) : (
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={"Remove " + v}
-                              title={"Remove " + v}
-                              disabled={dirty}
-                              onClick={() => tool(kind, v, false)}
-                            >
-                              <Trash2 />
-                            </Button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {dirty && (
-                    <p className="edit-warning">
-                      Save your instruction before changing{" "}
-                      {skills ? "skills" : "MCP connections"}.
-                    </p>
-                  )}
-                  {!skills && (
-                    <p className="footnote">
-                      Tools run with the connector app’s permissions.
-                    </p>
-                  )}
-                </>
+                <ItemList
+                  agent={agent}
+                  kind={current}
+                  controls={controls}
+                  dirty={dirty}
+                />
               )}
             </div>
           </>

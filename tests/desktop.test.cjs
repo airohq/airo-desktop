@@ -35,6 +35,25 @@ test(
           "adlc-github-airohq-connection-operator-security-auditor-42e34d": {},
           "adlc-github-airohq-airo-cli-dependency-updater-42e34d": {},
         },
+        triggers: [
+          {
+            metadata: { name: "slack-mention" },
+            spec: {
+              connectionRef: { name: "acme-slack" },
+              target: { agentRef: { name: "assistant" } },
+              filter: 'event.type == "mention"',
+              reply: { mode: "thread" },
+            },
+            status: { conditions: [{ type: "Ready", status: "True" }] },
+          },
+          {
+            metadata: { name: "build-failed" },
+            spec: {
+              connectionRef: { name: "acme-ci" },
+              target: { agentRef: { name: "developer" } },
+            },
+          },
+        ],
         chat: [],
       }),
     );
@@ -215,6 +234,7 @@ test(
       await p.locator(".settings .profile h2").innerText(),
       resourceName,
     );
+    await p.getByText("No triggers configured").waitFor();
     await p.getByPlaceholder("Search agents").fill("assistant");
     assert.equal(await p.locator(".row").count(), 1);
     await p.getByPlaceholder("Search agents").press("Escape");
@@ -226,6 +246,12 @@ test(
         .count(),
       0,
     );
+    const triggers = p.locator(".triggers");
+    assert.equal(await triggers.locator("summary").count(), 1);
+    await triggers.getByText("Ready · acme-slack").waitFor();
+    await triggers.getByText("slack-mention").click();
+    await triggers.getByText('event.type == "mention"').waitFor();
+    await triggers.getByText("thread").waitFor();
     await click("Close agent details");
     assert.equal(await p.locator(".settings").count(), 0);
     await button("Toggle agent details").hover();
@@ -237,6 +263,38 @@ test(
     await click("Toggle agent details");
     await p.getByPlaceholder("Message assistant").fill("draft");
     await click("Agent settings");
+    await tab("Routines");
+    await triggers.getByRole("heading", { name: /^Triggers/ }).waitFor();
+    await triggers.getByText("slack-mention").waitFor();
+    await click("Add trigger");
+    const modal = p.locator("dialog");
+    await modal.getByLabel("Name").fill("slack-mention");
+    await modal.getByLabel("Event").selectOption("dm");
+    await modal.getByLabel("Replies").selectOption("channel");
+    await click("Add");
+    await modal.getByText("Trigger already exists").waitFor();
+    await modal.getByLabel("Name").fill("slack-dm");
+    await click("Add");
+    await triggers.getByText("slack-dm").waitFor();
+    await idle();
+    await click("Add trigger");
+    await modal.getByLabel("Name").fill("ci-events");
+    await modal
+      .getByRole("combobox", { name: "Connection", exact: true })
+      .selectOption("acme-ci");
+    await modal
+      .getByLabel("Event filter (CEL)")
+      .fill('event.type == "build.failed"');
+    await click("Add");
+    await triggers.getByText("ci-events").waitFor();
+    await idle();
+    p.once("dialog", (d) => d.dismiss());
+    await click("Remove ci-events");
+    await triggers.getByText("ci-events").waitFor();
+    p.once("dialog", (d) => d.accept());
+    await click("Remove ci-events");
+    await idle();
+    assert.equal(await triggers.getByText("ci-events").count(), 0);
     await tab("Knowledge");
     await tab("General");
     await click("Back to chat");
@@ -244,12 +302,20 @@ test(
       await p.getByPlaceholder("Message assistant").inputValue(),
       "draft",
     );
+    assert.equal(await p.locator(".settings .summary button").count(), 0);
+    await triggers.getByText("slack-dm").waitFor();
     const updated = JSON.parse(fs.readFileSync(file, "utf8"));
+    updated.triggers[1].spec.target.agentRef.name = "assistant";
     updated.agents.discovered = { systemPrompt: "Hello" };
     fs.writeFileSync(file, JSON.stringify(updated));
     await p.getByPlaceholder("Message assistant").fill("keep my draft");
     await p.evaluate(() => window.dispatchEvent(new Event("focus")));
     await p.locator('.row[title="discovered"]').waitFor();
+    await triggers.getByText("build-failed").waitFor();
+    fs.writeFileSync(file, JSON.stringify({ ...updated, triggers: null }));
+    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await triggers.getByText("Couldn’t load triggers").waitFor();
+    fs.writeFileSync(file, JSON.stringify(updated));
     assert.equal(
       await p.getByPlaceholder("Message assistant").inputValue(),
       "keep my draft",
@@ -381,19 +447,16 @@ test(
     }
     await click("Exit full page");
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
-    await p.getByPlaceholder("owner/repo@skill").fill("org/repo@pdf");
+    assert.equal(await button("Add skill").isDisabled(), true);
     await tab("General");
     assert.equal(await prompt.locator("h2").first().innerText(), "Role");
     const status = p.locator(".save-state");
     const pendingRow = p.locator(".editor li[aria-busy=true]");
-    async function checkUpdate(label, name, add) {
+    async function checkRemoval(label, name) {
       await pendingRow.waitFor();
       assert.equal(await status.innerText(), label);
       assert.equal(await pendingRow.locator("span").innerText(), name);
-      assert.equal(
-        await pendingRow.locator("small").innerText(),
-        add ? "Adding…" : "Removing…",
-      );
+      assert.equal(await pendingRow.locator("small").innerText(), "Removing…");
       assert.equal(await p.locator(".notice.progress").count(), 0);
     }
     assert.equal(await status.innerText(), "Save");
@@ -405,37 +468,45 @@ test(
     assert.match(saved, /^## Role\n/);
     assert.match(saved, /\*\*Important\*\*/);
     await tab("Knowledge");
-    assert.equal(
-      await p.getByPlaceholder("owner/repo@skill").inputValue(),
-      "org/repo@pdf",
-    );
-    assert.equal(await status.innerText(), "Add skill");
+    assert.equal(await p.getByLabel("Skill source").count(), 0);
+    await click("Add skill");
+    const source = modal.getByLabel("Skill source");
+    await source.fill("org/repo@pdf");
     await click("Add");
-    await checkUpdate("Saving skill", "pdf", true);
+    await modal.getByText("Adding skill").waitFor();
     await idle();
     assert.equal(await status.innerText(), "Saved");
     await click("Remove pdf");
-    await checkUpdate("Removing skill", "pdf", false);
+    await checkRemoval("Removing skill", "pdf");
     await idle();
     assert.equal(await p.locator(".editor li").count(), 0);
-    const source = p.getByLabel("Skill source");
-    await source.fill("org/repo@missing");
     await click("Add skill");
-    await checkUpdate("Saving skill", "missing", true);
+    await source.fill("org/repo@missing");
+    await click("Add");
     await p.getByRole("alert").waitFor();
     assert.equal(await source.inputValue(), "org/repo@missing");
     assert.equal(await p.locator(".editor li").count(), 0);
     await click("Dismiss");
-    await source.fill("");
+    await click("Cancel");
     await tab("Access");
-    await p.getByLabel("Connect MCP").selectOption("github");
-    await checkUpdate("Saving MCP", "github", true);
+    assert.equal(await p.locator(".editor select").count(), 0);
+    await click("Add MCP server");
+    await modal.getByRole("combobox").selectOption("github");
+    await click("Cancel");
+    assert.equal(await button("Remove github").count(), 0);
+    await click("Add MCP server");
+    await modal.getByRole("combobox").selectOption("github");
+    await click("Add");
+    await modal.getByText("Adding MCP server").waitFor();
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-saving.png", scale: "css" });
     await idle();
     assert.equal(await status.innerText(), "Saved");
+    await click("Add MCP server");
+    assert.equal(await button("Add").isDisabled(), true);
+    await click("Cancel");
     await click("Remove github");
-    await checkUpdate("Removing MCP", "github", false);
+    await checkRemoval("Removing MCP", "github");
     await idle();
     await click("Back to chat");
     await click("Agent settings");

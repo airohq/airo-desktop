@@ -38,7 +38,59 @@ if (verb === "list" && state.options[kind]) {
 } else if (kind === "project" && verb === "create") {
   state.options.project.push(value);
 } else if (kind === "mcp") console.log("NAME READY\ngithub True");
-else if (kind === "agent") {
+else if (kind === "connection" && verb === "list") {
+  print({
+    items: ["slack", "ci"].map((name) => ({
+      metadata: { name: "acme-" + name },
+      spec: { connectorRef: { name } },
+      status:
+        name === "slack"
+          ? { reply: { modes: ["channel", "thread"], default: "thread" } }
+          : {},
+    })),
+  });
+} else if (kind === "connector" && verb === "list") {
+  print({
+    items: [
+      {
+        metadata: { name: "slack" },
+        status: { presets: [{ name: "dm", description: "Direct messages" }] },
+      },
+    ],
+  });
+} else if (kind === "trigger" && verb === "get") {
+  print(state.triggers.find((t) => t.metadata.name === value));
+} else if (kind === "trigger" && verb === "delete") {
+  state.triggers = state.triggers.filter((t) => t.metadata.name !== value);
+} else if (kind === "trigger" && verb === "create") {
+  if (state.triggers.some((t) => t.metadata.name === value)) {
+    console.error("Trigger already exists");
+    process.exit(1);
+  }
+  check.equal(flag("--agent"), "assistant");
+  check.ok(args.includes("--wait=false"));
+  const slack = flag("--connection") === "acme-slack";
+  if (slack) {
+    check.equal(flag("--on"), "dm");
+    check.equal(flag("--reply"), "channel");
+  } else {
+    check.equal(flag("--connection"), "acme-ci");
+    check.ok(!args.includes("--on") && !args.includes("--reply"));
+    check.ok(args.includes('--filter=event.type == "build.failed"'));
+  }
+  state.triggers.push({
+    metadata: { name: value },
+    spec: {
+      target: { agentRef: { name: flag("--agent") } },
+      connectionRef: { name: flag("--connection") },
+      filter: slack ? 'event.type == "dm"' : 'event.type == "build.failed"',
+    },
+  });
+} else if (kind === "trigger" && verb === "list") {
+  check.equal(flag("-o"), "json");
+  if (!state.triggers) process.exit(1);
+  print({ items: state.triggers });
+} else if (kind === "agent") {
   if (verb === "list")
     print({
       items: Object.entries(state.agents).map(([name, inline]) => ({
@@ -113,5 +165,5 @@ else if (kind === "session" && verb === "view")
     ],
   });
 else throw Error(args);
-if (verb !== "list" && verb !== "view")
+if (verb !== "list" && verb !== "view" && verb !== "get")
   fs.writeFileSync(file, JSON.stringify(state));

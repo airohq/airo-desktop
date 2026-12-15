@@ -1,6 +1,20 @@
 export type Choice = { current: string; names: string[] };
 export type Scope = { account: string; tenant: string; project: string };
+export type TriggerConnection = {
+  name: string;
+  presets: { name: string; description: string }[];
+  reply?: { modes: string[]; default: string };
+};
+export type Trigger = {
+  name: string;
+  connection: string;
+  filter: string;
+  from: string[];
+  reply: string;
+  readiness: "Ready" | "Not ready" | "Unknown";
+};
 export type Agent = {
+  triggers: Trigger[] | null;
   name: string;
   prompt: string | null;
   model: string;
@@ -27,6 +41,7 @@ type Target = { scope: Scope; agent: string };
 export type Action =
   | { op: "accounts" }
   | { op: "load"; account?: string }
+  | { op: "connections"; scope: Scope }
   | { op: "agents"; scope: Scope }
   | { op: "switch"; kind: keyof Scope; name: string }
   | { op: "project"; scope: Scope; name: string }
@@ -38,6 +53,15 @@ export type Action =
             model?: string;
             harness?: string;
           }
+        | {
+            op: "createTrigger";
+            name: string;
+            connection: string;
+            preset: string;
+            filter: string;
+            reply: string;
+          }
+        | { op: "deleteTrigger"; name: string }
         | { op: "tool"; kind: "skill" | "mcp"; add: boolean; value: string }
         | { op: "sessions" }
         | { op: "history"; id: string }
@@ -46,17 +70,19 @@ export type Action =
 export type Reply = { id?: string; output: string; error: string };
 export type Result<T extends Action> = T extends { op: "accounts" }
   ? Choice
-  : T extends { op: "sessions" }
-    ? Session[]
-    : T extends { op: "history" }
-      ? Message[]
-      : T extends { op: "chat" }
-        ? Reply
-        : T extends { op: "load" }
-          ? Workspace
-          : T extends { op: "agents" }
-            ? Agent[]
-            : void;
+  : T extends { op: "connections" }
+    ? TriggerConnection[]
+    : T extends { op: "sessions" }
+      ? Session[]
+      : T extends { op: "history" }
+        ? Message[]
+        : T extends { op: "chat" }
+          ? Reply
+          : T extends { op: "load" }
+            ? Workspace
+            : T extends { op: "agents" }
+              ? Agent[]
+              : void;
 export interface API {
   update(command: UpdateCommand): Promise<UpdateState | null>;
   onUpdate(listener: (state: UpdateState | "show") => void): () => void;
