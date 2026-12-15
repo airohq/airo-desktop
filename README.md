@@ -75,3 +75,5 @@ Configure these Actions secrets before enabling releases.
 Before announcing the first release, install a signed build on each platform, opt into Development, publish a newer build and verify download, restart and the installed version. Switch back to Stable and verify that the next stable release is offered.
 
 While signing credentials are unavailable, set the Actions repository variable `LINUX_ONLY_DEV=true` to publish only Linux Dev updates. macOS and Windows builds remain temporary test artifacts without an update feed. Remove the variable when signing is configured. Stable releases always require all platforms.
+
+With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable runner starts the previous build with a fixture CLI, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app invokes the CLI on startup.

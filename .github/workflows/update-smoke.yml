@@ -1,0 +1,29 @@
+name: Linux update smoke test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Fetch previous Linux Dev build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName' |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]{14}$' | sort -Vr | sed -n 2p)
+          test -n "$previous"
+          echo "Starting from $previous"
+          gh release download "$previous" --pattern '*.AppImage' --output "$RUNNER_TEMP/Airo.AppImage"
+          chmod +x "$RUNNER_TEMP/Airo.AppImage"
+      - run: xvfb-run -a node scripts/check-update.cjs
