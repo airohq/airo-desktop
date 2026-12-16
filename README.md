@@ -30,6 +30,8 @@ The avatar shows initials or a photo you choose locally for that account. Use th
 
 Click the + button beside search, enter a name and instructions, and optionally specify a harness and model. The project defaults apply when available. Click the agent name in the chat header to toggle the read-only details panel. The gear opens [Agent settings](docs/agent-settings.png). Choose **Back to chat** to return to your conversation and draft. External templates are read-only.
 
+In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
+
 In settings, use **Add skill** under **Knowledge**, **Add MCP server** under **Access**, or **Add trigger** under **Routines**. Fill in the dialog and choose **Add**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 
 For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list. Creating triggers requires an Airo CLI with `airo trigger create` support (available in 0.33.0).

@@ -3,6 +3,7 @@ import type {
   Action,
   Agent,
   Choice,
+  ModelConfig,
   Trigger,
   TriggerConnection,
   Workspace,
@@ -42,6 +43,20 @@ type TriggerResource = Pick<Resource, "metadata" | "status"> & {
     reply?: { mode?: string };
   };
 };
+
+function parseModels(raw: string): ModelConfig[] {
+  const items: {
+    metadata: { name: string };
+    spec: { provider: string; model: string };
+  }[] = JSON.parse(raw).items ?? [];
+  return items
+    .map(({ metadata, spec }) => ({
+      name: metadata.name,
+      provider: spec.provider,
+      model: spec.model,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
 
 function groupTriggers(raw: string) {
   const groups = new Map<string, Trigger[]>();
@@ -154,6 +169,7 @@ export async function execute(a: Action, signal: AbortSignal) {
       tenant: choices(),
       project: choices(),
       agents: [],
+      models: null,
       servers: [],
       warning: "",
     };
@@ -175,13 +191,27 @@ export async function execute(a: Action, signal: AbortSignal) {
         "--project",
         w.project.current,
       ];
-      const [agents, servers] = await Promise.all([
+      const [agents, servers, models] = await Promise.all([
         listAgents(args),
         run([...args, "mcp", "list"]).catch((e) => {
           w.warning = e.message;
           return "";
         }),
+        run([
+          ...args,
+          "modelconfig",
+          "list",
+          "-o",
+          "json",
+          "--request-timeout=12s",
+        ])
+          .then(parseModels)
+          .catch((error) => {
+            if (signal.aborted) throw error;
+            return null;
+          }),
       ]);
+      w.models = models;
       w.agents = agents;
       w.servers = choices(servers).names;
     } catch (e) {
@@ -273,16 +303,19 @@ export async function execute(a: Action, signal: AbortSignal) {
       return;
     case "create":
     case "update":
+      if (a.prompt === undefined && !a.model)
+        throw Error("No settings to update");
       await run(
         [
           ...args,
           "agent",
           a.op,
           agent,
-          "--prompt-file",
-          "-",
+          ...(a.prompt !== undefined ? ["--prompt-file", "-"] : []),
           ...(a.model ? ["--model", name(a.model)] : []),
-          ...(a.harness ? ["--harness", name(a.harness)] : []),
+          ...(a.op === "create" && a.harness
+            ? ["--harness", name(a.harness)]
+            : []),
         ],
         a.prompt,
       );

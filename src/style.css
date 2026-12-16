@@ -1114,7 +1114,19 @@ dialog .error {
   font-size: 13px;
   color: var(--muted);
 }
+.model-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+.model-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+}
 .editor [role="tabpanel"]:has(.instruction) {
+  flex-direction: column;
   display: flex;
   flex: 1;
   min-height: 290px;
