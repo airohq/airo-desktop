@@ -11,6 +11,8 @@ npm ci
 npm start
 ```
 
+On macOS, `npm start` and local packages built without `AIRO_RELEASE_REPO` show a **DEV** badge on the Airo Dock icon.
+
 - `npm run build` type-checks TypeScript and builds the local renderer.
 - `npm run package` produces an unpacked desktop app for the current host under `release/`. The macOS build is for local use, without Developer ID signing or notarization.
 - `npm test` launches Electron with a temporary CLI fixture on macOS and Linux. It exercises switching, project and agent creation, Markdown instruction edits, skills, MCPs, chat continuation and session history. The fixture uses a Unix executable and is skipped on Windows.

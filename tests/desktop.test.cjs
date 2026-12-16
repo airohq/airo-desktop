@@ -72,6 +72,9 @@ test(
       fs.rmSync(dir, { recursive: true });
     });
     let p = await app.firstWindow();
+    if (process.platform === "darwin") {
+      assert.equal(await app.evaluate(({ app }) => app.dock.getBadge()), "DEV");
+    }
     p.setDefaultTimeout(12000);
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(
