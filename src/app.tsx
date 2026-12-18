@@ -1,3 +1,4 @@
+import { MarkdownText } from "./markdown-text";
 import { ModelFields } from "./model-fields";
 import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
@@ -16,9 +17,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
+  Eye,
   ChevronRight,
   MessageCircle,
   Sparkles,
+  Square,
   History,
   Folder,
   LoaderCircle,
@@ -195,10 +198,17 @@ function WorkspaceView({
   const [model, setModel] = useState<string>();
   const [prompt, edit] = useState("");
   const [draft, compose] = useState("");
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (!draft) setPreview(false);
+  }, [draft]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [id, resume] = useState("");
   const [messages, show] = useState<Message[]>([]);
   const [busy, working] = useState<string | SettingsUpdate>("");
+  const replying = busy === "chat";
+  const [stream, setStream] = useState({ text: "", activity: "" });
+  const followReply = useRef(true);
   const pending = typeof busy === "object" ? busy : undefined;
   const [failedUpdate, setFailedUpdate] = useState<SettingsUpdate>();
   const [error, warn] = useState(initial.warning);
@@ -336,6 +346,9 @@ function WorkspaceView({
     bottom.current?.scrollIntoView();
   }, [messages]);
   useEffect(() => {
+    if (replying && followReply.current) bottom.current?.scrollIntoView();
+  }, [replying, stream]);
+  useEffect(() => {
     if (form) dialog.current?.showModal();
   }, [form]);
   useEffect(() => {
@@ -423,10 +436,19 @@ function WorkspaceView({
   }
   function send() {
     if (!draft.trim()) return;
-    void run("Waiting for reply", async () => {
+    void run("chat", async () => {
+      followReply.current = true;
+      setStream({ text: "", activity: "Thinking…" });
       const text = draft;
       show([...messages, { from: "you", text }]);
       compose("");
+      const unsubscribe = window.airo.onChat((event) => {
+        setStream((prev) =>
+          "delta" in event
+            ? { text: prev.text + event.delta, activity: "Writing…" }
+            : { ...prev, activity: event.activity },
+        );
+      });
       let reply;
       try {
         reply = await request({ op: "chat", ...target, text, id });
@@ -434,6 +456,8 @@ function WorkspaceView({
         show(messages);
         compose(text);
         throw e;
+      } finally {
+        unsubscribe();
       }
       const latest = await request({ op: "sessions", ...target }).catch(
         () => sessions,
@@ -594,7 +618,7 @@ function WorkspaceView({
     },
   };
   const notice =
-    typeof busy === "string" && busy ? (
+    typeof busy === "string" && busy && !replying ? (
       <div className="notice progress" role="status">
         <LoaderCircle className="animate-spin" />
         {busy}
@@ -641,7 +665,11 @@ function WorkspaceView({
   return (
     <>
       {!form && notice}
-      <main inert={!!busy && !pending} aria-busy={!!busy}>
+      <main
+        className={replying ? "replying" : undefined}
+        inert={!!busy && !pending && !replying}
+        aria-busy={!!busy}
+      >
         <aside inert={!!pending}>
           <header className="sidebar-actions">
             <Button
@@ -819,7 +847,14 @@ function WorkspaceView({
                   <History />
                 </Button>
               </header>
-              <div className="transcript">
+              <div
+                className="transcript"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  followReply.current =
+                    el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+                }}
+              >
                 {!messages.length && (
                   <div className="empty">
                     <InteractiveBot {...bot} />
@@ -852,13 +887,35 @@ function WorkspaceView({
                         {agent}
                       </div>
                     )}
-                    <span>{m.text}</span>
+                    <MarkdownText text={m.text} />
                   </article>
                 ))}
+                {replying && (
+                  <article>
+                    <div className="author">
+                      <Avatar mood="focused" />
+                      {stream.text && agent}
+                      <span role="status" className="thinking">
+                        {stream.activity}
+                      </span>
+                    </div>
+                    {stream.text && <MarkdownText text={stream.text} />}
+                  </article>
+                )}
                 <div ref={bottom} />
               </div>
               <div className="composer">
+                {preview && draft.trim() && (
+                  <div
+                    className="draft-preview"
+                    aria-label="Markdown preview"
+                    role="region"
+                  >
+                    <MarkdownText text={draft} />
+                  </div>
+                )}
                 <textarea
+                  disabled={replying}
                   ref={writer}
                   placeholder={"Message " + agent}
                   value={draft}
@@ -875,21 +932,42 @@ function WorkspaceView({
                   }}
                 />
                 <div className="compose-actions">
-                  {busy === "Waiting for reply" ? (
-                    <span className="thinking">
-                      <Avatar mood="focused" />
-                      Thinking…
-                    </span>
-                  ) : null}
-                  <Button
-                    size="icon-sm"
-                    aria-label="Send"
-                    className="rounded-full"
-                    disabled={!draft.trim()}
-                    onClick={send}
-                  >
-                    <ArrowUp />
-                  </Button>
+                  {draft.trim() && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Preview Markdown"
+                      title="Preview Markdown"
+                      aria-pressed={preview}
+                      onClick={() => {
+                        setPreview(!preview);
+                        writer.current?.focus();
+                      }}
+                    >
+                      <Eye />
+                    </Button>
+                  )}
+                  {replying ? (
+                    <Button
+                      size="icon-sm"
+                      className="rounded-full"
+                      aria-label="Stop waiting"
+                      title="Stop waiting"
+                      onClick={() => window.airo.stop()}
+                    >
+                      <Square fill="currentColor" />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="icon-sm"
+                      aria-label="Send"
+                      className="rounded-full"
+                      disabled={!draft.trim()}
+                      onClick={send}
+                    >
+                      <ArrowUp />
+                    </Button>
+                  )}
                 </div>
               </div>
             </section>

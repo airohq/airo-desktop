@@ -61,7 +61,11 @@ ipcMain.handle("request", async (e, action) => {
   }
   active = new AbortController();
   try {
-    return await execute(action, active.signal);
+    const { signal } = active;
+    return await execute(action, signal, (event) => {
+      if (!signal.aborted && !e.sender.isDestroyed())
+        e.sender.send("chat", event);
+    });
   } catch (error) {
     throw Error(
       active.signal.aborted

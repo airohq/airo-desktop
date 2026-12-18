@@ -265,8 +265,7 @@ footer {
 .project-trigger,
 .user-trigger,
 .nav-menu button,
-.nav-menu h3,
-.thinking {
+.nav-menu h3 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -452,9 +451,34 @@ footer:has(:popover-open) .user-trigger,
   border-radius: 10px;
   padding-inline: 14px;
 }
-.thinking .avatar {
-  width: 30px;
-  height: 30px;
+/* Keep the transcript and stop control available during a turn. */
+.replying > aside,
+.replying .chat > header {
+  interactivity: inert;
+}
+.thinking {
+  color: var(--muted);
+  font-weight: 500;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .thinking {
+    background: linear-gradient(
+        105deg,
+        var(--muted) 35%,
+        light-dark(#9064ec, #ded1ff) 50%,
+        var(--muted) 65%
+      )
+      100% 0 / 260% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 2s ease-in-out infinite;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: 0 0;
+  }
 }
 
 section header {
@@ -593,8 +617,17 @@ section header button[data-slot] {
 .transcript {
   padding: 24px max(24px, calc((100% - 690px) / 2));
 }
-article {
+.chat .markdown p {
   white-space: pre-wrap;
+}
+/* Markdown emits <br> followed by a newline. Pre-wrap already shows that newline. */
+.chat .markdown p br {
+  display: none;
+}
+.mine .markdown :is(code, pre) {
+  background: var(--paper);
+}
+article {
   overflow-wrap: anywhere;
   line-height: 1.65;
   margin-bottom: 24px;
@@ -607,7 +640,21 @@ article {
   border-radius: 18px;
   background: var(--over);
 }
+.draft-preview {
+  grid-column: 1 / -1;
+  max-height: 22vh;
+  overflow: auto;
+  padding: 6px 10px 12px 0;
+  margin: 0 10px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.compose-actions button[aria-pressed="true"] {
+  color: var(--violet);
+  background: var(--tint);
+}
 .composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   border-radius: 24px;
   box-shadow:

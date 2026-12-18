@@ -539,12 +539,63 @@ test(
       await p.locator(".instruction-summary h2").first().innerText(),
       "Role",
     );
-    for (const text of ["first", "second"]) {
-      await p.getByPlaceholder("Message demo").fill(text);
+    for (const text of ["first", "**second**"]) {
+      const input = p.getByPlaceholder("Message demo");
+      await input.fill(text);
+      if (text === "**second**") {
+        await click("Preview Markdown");
+        const preview = p.getByRole("region", { name: "Markdown preview" });
+        assert.equal(await preview.locator("strong").innerText(), "second");
+        assert.equal(await input.inputValue(), text);
+        // Markdown hard breaks and typed newlines should each advance one line.
+        await input.fill(
+          "First line  \nSecond line\nThird line\n\nNext stanza",
+        );
+        const lines = preview.locator("p");
+        await lines.nth(1).waitFor();
+        assert.equal(
+          await lines
+            .first()
+            .evaluate((p) =>
+              Math.round(
+                p.getBoundingClientRect().height /
+                  parseFloat(getComputedStyle(p).lineHeight),
+              ),
+            ),
+          3,
+        );
+        await input.fill(text);
+      }
       await click("Send");
+      if (text === "first") {
+        const status = p.locator(".transcript").getByRole("status");
+        await status.filter({ hasText: "Thinking…" }).waitFor();
+        assert.equal(
+          await p.locator(".notice.progress, .composer .avatar").count(),
+          0,
+        );
+        await button("Stop waiting").waitFor();
+        await status.filter({ hasText: /^Using search…$/ }).waitFor();
+        await p
+          .locator("article strong")
+          .filter({ hasText: /^Answer$/ })
+          .waitFor();
+        assert.equal(await status.innerText(), "Writing…");
+      }
       await idle();
-      await p.getByText("Answer " + text, { exact: true }).waitFor();
+      assert.equal(await p.locator(".transcript [role=status]").count(), 0);
+      const answer = p.locator("article").last();
+      assert.equal(
+        await answer.locator(".markdown").innerText(),
+        "Answer " + text.replaceAll("**", ""),
+      );
+      assert.equal(
+        await answer.locator("strong").first().innerText(),
+        "Answer",
+      );
     }
+    assert.equal(await p.locator(".mine strong").innerText(), "second");
+    assert.equal(await p.locator(".draft-preview").count(), 0);
     const sessionList = p.locator("#sessions");
     const composeButtons = p.getByRole("button", {
       name: /^New (chat|session)$/,
@@ -567,6 +618,7 @@ test(
     await sessionList.locator(".session-list button").first().click();
     await idle();
     assert.equal(await p.locator("article").count(), 4);
+    assert.equal(await p.locator("article strong").count(), 4);
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-sessions.png", scale: "css" });
     await click("Sessions");
