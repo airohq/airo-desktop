@@ -38,7 +38,7 @@ export type Session = {
   lastActive?: string;
   started?: string;
 };
-export type Message = { from: string; text: string };
+export type Message = { thought?: string; from: string; text: string };
 type Target = { scope: Scope; agent: string };
 export type Action =
   | { op: "accounts" }
@@ -74,7 +74,12 @@ export type Action =
         | { op: "history"; id: string }
         | { op: "chat"; id?: string; text: string }
       ));
-export type Reply = { id?: string; output: string; error: string };
+export type Reply = {
+  thought?: string;
+  id?: string;
+  output: string;
+  error: string;
+};
 export type Result<T extends Action> = T extends { op: "accounts" }
   ? Choice
   : T extends { op: "connections" }
@@ -90,8 +95,10 @@ export type Result<T extends Action> = T extends { op: "accounts" }
             : T extends { op: "agents" }
               ? Agent[]
               : void;
-export type ChatEvent = { delta: string } | { activity: string };
+export type ChatEvent =
+  { thought: string } | { delta: string } | { activity: string };
 export interface API {
+  watchAgents(scope: Scope, listener: (agents: Agent[]) => void): () => void;
   onChat(listener: (event: ChatEvent) => void): () => void;
   update(command: UpdateCommand): Promise<UpdateState | null>;
   onUpdate(listener: (state: UpdateState | "show") => void): () => void;

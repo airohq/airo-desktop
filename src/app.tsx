@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Button } from "./ui/button";
 import type {
+  Agent,
   Choice,
   Message,
   Session,
@@ -64,7 +65,7 @@ function App() {
   // undefined while restoring, null when the user needs the account picker.
   const [workspace, enter] = useState<Workspace | null>();
   useEffect(() => {
-    // Read the active CLI context without selecting or switching accounts.
+    // Read the active kubeconfig context without selecting or switching accounts.
     void request({ op: "load" }).then(
       (data) => enter(data.account.current ? data : null),
       () => enter(null),
@@ -207,7 +208,7 @@ function WorkspaceView({
   const [messages, show] = useState<Message[]>([]);
   const [busy, working] = useState<string | SettingsUpdate>("");
   const replying = busy === "chat";
-  const [stream, setStream] = useState({ text: "", activity: "" });
+  const [stream, setStream] = useState({ text: "", activity: "", thought: "" });
   const followReply = useRef(true);
   const pending = typeof busy === "object" ? busy : undefined;
   const [failedUpdate, setFailedUpdate] = useState<SettingsUpdate>();
@@ -357,29 +358,29 @@ function WorkspaceView({
     async function sync() {
       if (document.hidden) return;
       try {
-        const agents = await request({ op: "agents", scope });
-        if (stale) return;
-        const current = agents.find((a) => a.name === agent);
-        if (agent && !current) {
-          if (dirty || draft) return;
-          manage(false);
-          select("");
-          reset();
-          edit("");
-          setSessions([]);
-        } else if (current && !promptChanged) edit(current.prompt ?? "");
-        setW((prev) => (prev ? { ...prev, agents } : prev));
+        apply(await request({ op: "agents", scope }));
       } catch {
-        /* Keep the last list on transient failures and retry on focus. */
+        /* Keep the last snapshot on connection loss. */
       }
     }
-    const timer = window.setInterval(() => {
-      if (document.hasFocus()) void sync();
-    }, 45000);
+    function apply(agents: Agent[]) {
+      if (stale) return;
+      const current = agents.find((a) => a.name === agent);
+      if (agent && !current) {
+        if (dirty || draft) return;
+        manage(false);
+        select("");
+        reset();
+        edit("");
+        setSessions([]);
+      } else if (current && !promptChanged) edit(current.prompt ?? "");
+      setW((prev) => (prev ? { ...prev, agents } : prev));
+    }
+    const unsubscribe = window.airo.watchAgents(scope, apply);
     window.addEventListener("focus", sync);
     return () => {
       stale = true;
-      clearInterval(timer);
+      unsubscribe();
       window.removeEventListener("focus", sync);
     };
   }, [
@@ -438,15 +439,17 @@ function WorkspaceView({
     if (!draft.trim()) return;
     void run("chat", async () => {
       followReply.current = true;
-      setStream({ text: "", activity: "Thinking…" });
+      setStream({ text: "", activity: "Thinking…", thought: "" });
       const text = draft;
       show([...messages, { from: "you", text }]);
       compose("");
       const unsubscribe = window.airo.onChat((event) => {
         setStream((prev) =>
           "delta" in event
-            ? { text: prev.text + event.delta, activity: "Writing…" }
-            : { ...prev, activity: event.activity },
+            ? { ...prev, text: prev.text + event.delta, activity: "Writing…" }
+            : "thought" in event
+              ? { ...prev, thought: event.thought, activity: "Thinking…" }
+              : { ...prev, activity: event.activity },
         );
       });
       let reply;
@@ -463,11 +466,7 @@ function WorkspaceView({
         () => sessions,
       );
       setSessions(latest);
-      const fresh = latest.filter(
-        (s) =>
-          s.firstPrompt === text && !sessions.some((old) => old.id === s.id),
-      );
-      const next = reply.id || (fresh.length === 1 ? fresh[0].id : "");
+      const next = reply.id || "";
       resume(next);
       if (reply.error) {
         if (next)
@@ -487,7 +486,7 @@ function WorkspaceView({
         show([
           ...messages,
           { from: "you", text },
-          { from: "agent", text: reply.output },
+          { from: "agent", text: reply.output, thought: reply.thought },
         ]);
         if (!next) warn("Choose the session from history before continuing.");
       }
@@ -516,7 +515,7 @@ function WorkspaceView({
       await refreshAgents();
     });
   }
-  // The CLI has already switched kubeconfig. Never return to the old
+  // The kubeconfig selection has already changed. Never return to the old
   // workspace if the subsequent read is cancelled.
   async function loadSwitchedWorkspace() {
     try {
@@ -887,6 +886,12 @@ function WorkspaceView({
                         {agent}
                       </div>
                     )}
+                    {m.thought && (
+                      <details className="thought">
+                        <summary>Thinking summary</summary>
+                        <MarkdownText text={m.thought} />
+                      </details>
+                    )}
                     <MarkdownText text={m.text} />
                   </article>
                 ))}
@@ -899,6 +904,12 @@ function WorkspaceView({
                         {stream.activity}
                       </span>
                     </div>
+                    {stream.thought && (
+                      <details className="thought">
+                        <summary>Thinking summary</summary>
+                        <MarkdownText text={stream.thought} />
+                      </details>
+                    )}
                     {stream.text && <MarkdownText text={stream.text} />}
                   </article>
                 )}
@@ -951,8 +962,8 @@ function WorkspaceView({
                     <Button
                       size="icon-sm"
                       className="rounded-full"
-                      aria-label="Stop waiting"
-                      title="Stop waiting"
+                      aria-label="Stop response"
+                      title="Stop response"
                       onClick={() => window.airo.stop()}
                     >
                       <Square fill="currentColor" />

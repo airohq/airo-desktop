@@ -1,200 +1,338 @@
-#!/usr/bin/env node
 const fs = require("node:fs");
-const file = process.env.AIRO_FIXTURE;
-const state = JSON.parse(fs.readFileSync(file, "utf8"));
-const args = process.argv.slice(2);
-const flag = (k) => args[args.indexOf(k) + 1];
-const print = (v) => console.log(JSON.stringify(v));
-const check = require("node:assert/strict");
-if (args[0] === "--account") {
-  check.equal(flag("--account"), state.account);
-  check.equal(flag("--tenant"), state.tenant);
-  args.splice(0, 4);
-  if (args[0] === "--project") {
-    check.equal(flag("--project"), state.project);
-    args.splice(0, 2);
-  }
-}
-const [kind, verb, value] = args;
-if (kind === "agent" && ["skill", "mcp", "update"].includes(verb)) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
-  if (verb === "skill" && flag("--") === "org/repo@missing") {
-    console.error("Skill not found");
-    process.exit(1);
-  }
-}
-const agent = state.agents[flag("-a")];
-if (verb === "list" && state.options[kind]) {
-  console.log("CURRENT NAME");
-  for (const n of state.options[kind])
-    console.log(n === state[kind] ? "*" : " ", n);
-} else if (verb === "--") {
-  if (kind === "tenant") {
-    state.projects ??= {};
-    state.projects[state.tenant] = state.project;
-    state.project = state.projects[value] ?? state.project;
-  }
-  state[kind] = value;
-} else if (kind === "project" && verb === "create") {
-  state.options.project.push(value);
-} else if (kind === "mcp") console.log("NAME READY\ngithub True");
-else if (kind === "connection" && verb === "list") {
-  print({
-    items: ["slack", "ci"].map((name) => ({
-      metadata: { name: "acme-" + name },
-      spec: { connectorRef: { name } },
-      status:
-        name === "slack"
-          ? { reply: { modes: ["channel", "thread"], default: "thread" } }
-          : {},
-    })),
-  });
-} else if (kind === "connector" && verb === "list") {
-  print({
-    items: [
-      {
-        metadata: { name: "slack" },
-        status: { presets: [{ name: "dm", description: "Direct messages" }] },
-      },
-    ],
-  });
-} else if (kind === "trigger" && verb === "get") {
-  print(state.triggers.find((t) => t.metadata.name === value));
-} else if (kind === "trigger" && verb === "delete") {
-  state.triggers = state.triggers.filter((t) => t.metadata.name !== value);
-} else if (kind === "trigger" && verb === "create") {
-  if (state.triggers.some((t) => t.metadata.name === value)) {
-    console.error("Trigger already exists");
-    process.exit(1);
-  }
-  check.equal(flag("--agent"), "assistant");
-  check.ok(args.includes("--wait=false"));
-  const slack = flag("--connection") === "acme-slack";
-  if (slack) {
-    check.equal(flag("--on"), "dm");
-    check.equal(flag("--reply"), "channel");
-  } else {
-    check.equal(flag("--connection"), "acme-ci");
-    check.ok(!args.includes("--on") && !args.includes("--reply"));
-    check.ok(args.includes('--filter=event.type == "build.failed"'));
-  }
-  state.triggers.push({
-    metadata: { name: value },
-    spec: {
-      target: { agentRef: { name: flag("--agent") } },
-      connectionRef: { name: flag("--connection") },
-      filter: slack ? 'event.type == "dm"' : 'event.type == "build.failed"',
-    },
-  });
-} else if (kind === "trigger" && verb === "list") {
-  check.equal(flag("-o"), "json");
-  if (!state.triggers) process.exit(1);
-  print({ items: state.triggers });
-} else if (kind === "modelconfig" && verb === "list") {
-  check.equal(flag("-o"), "json");
-  print({
-    items: [
-      {
-        metadata: { name: "fast" },
-        spec: { provider: "Anthropic", model: "haiku" },
-      },
-      {
-        metadata: { name: "mini" },
-        spec: { provider: "OpenAI", model: "gpt-mini" },
-      },
-      {
-        metadata: { name: "large" },
-        spec: { provider: "OpenAI", model: "gpt-large" },
-      },
-    ],
-  });
-} else if (kind === "agent") {
-  if (verb === "list")
-    print({
-      items: Object.entries(state.agents).map(([name, inline]) => ({
-        metadata: { name },
-        status: {
-          conditions: [
-            { type: "Ready", status: name === "developer" ? "False" : "True" },
+const http = require("node:http");
+const assert = require("node:assert/strict");
+const { setTimeout: delay } = require("node:timers/promises");
+const yaml = require("yaml");
+const models = [
+  ["fast", "Anthropic", "haiku"],
+  ["mini", "OpenAI", "gpt-mini"],
+  ["large", "OpenAI", "gpt-large"],
+].map(([name, provider, model]) => ({
+  metadata: { name },
+  spec: { provider, model },
+}));
+const metadata = (name) => ({ name, resourceVersion: "1", uid: name });
+const msg = (text, role = "ROLE_AGENT") => ({ role, parts: [{ text }] });
+
+async function rpc(state, { id, params, method }, res, save) {
+  const result = (value) =>
+    JSON.stringify({ jsonrpc: "2.0", id, result: value });
+  const status = {
+    state: "TASK_STATE_COMPLETED",
+    timestamp: "2026-03-08T11:00:00Z",
+  };
+  if (method === "ListTasks") {
+    const tasks = state.chat.map((prompt, i) => ({
+      id: "turn-" + i,
+      contextId: "test-session",
+      status,
+      history: [msg(prompt, "ROLE_USER")],
+      artifacts: [
+        {
+          artifactId: "reply",
+          parts: [
+            {
+              text: "private summary",
+              metadata: { "kagent.dev/a2a/thought": true },
+            },
+            { text: "**Answer** " + prompt },
           ],
         },
-        spec: { template: { inline } },
-      })),
+      ],
+    }));
+    if (params.contextId === "failed-session")
+      return res.end(
+        result({
+          tasks: [
+            {
+              id: "bad",
+              contextId: params.contextId,
+              status,
+              history: [msg("Saved failed turn")],
+            },
+          ],
+        }),
+      );
+    return res.end(result({ tasks }));
+  }
+  if (method === "CancelTask") {
+    assert.equal(params.id, "long-task");
+    state.canceled = true;
+    save();
+    return res.end(
+      result({
+        id: params.id,
+        contextId: "long-session",
+        status: { state: "TASK_STATE_CANCELED" },
+      }),
+    );
+  }
+  assert.equal(method, "SendStreamingMessage");
+  const prompt = params.message.parts[0].text;
+  const contextId =
+    prompt === "fail"
+      ? "failed-session"
+      : prompt === "stop"
+        ? "long-session"
+        : "test-session";
+  const taskId = prompt === "stop" ? "long-task" : "turn";
+  res.setHeader("Content-Type", "text/event-stream");
+  const send = (value) => res.write("data: " + result(value) + "\n\n");
+  const artifact = (artifactId, parts, append = false) =>
+    send({
+      artifactUpdate: {
+        taskId,
+        contextId,
+        artifact: { artifactId, parts },
+        append,
+      },
     });
-  else if (verb === "update" || verb === "create") {
-    const target = (state.agents[value] ??= {});
-    if (args.includes("--prompt-file")) {
-      check.equal(flag("--prompt-file"), "-");
-      target.systemPrompt = fs.readFileSync(0, "utf8");
-    }
-    if (args.includes("--model")) {
-      if (verb === "update") check.ok(!args.includes("--prompt-file"));
-      target.modelConfig = { name: flag("--model") };
-    }
-  } else {
-    const add = value === "add",
-      name = flag("--");
-    if (verb === "skill")
-      agent.skills = add ? [{ name: name.split("@").pop() }] : [];
-    else if (verb === "mcp")
-      agent.tools = add ? [{ mcp: { server: { name } } }] : [];
-    else throw Error(args);
-  }
-} else if (kind === "chat") {
-  if (flag("--") === "fail") {
-    console.error("airo chat -a demo -r failed-session");
-    console.error("Provider quota reached");
-    process.exit(1);
-  }
-  if (state.chat.length) check.equal(flag("--resume"), "test-session");
-  state.chat.push(
-    { from: "you", text: flag("--") },
-    { from: "agent", text: "**Answer** " + flag("--") },
-  );
-  console.error("airo chat -a demo -r test-session");
-  if (flag("--") === "first") {
-    const pause = () =>
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
-    pause();
-    console.error("Used search private query");
-    pause();
-    process.stdout.write("**Answer** ");
-    pause();
-    console.log("first");
-  } else console.log(state.chat.at(-1).text);
-} else if (kind === "session" && verb === "list")
-  print(
-    state.chat.length
-      ? [
-          {
-            id: "test-session",
-            firstPrompt: state.chat[0].text,
-            lastActive: new Date().toISOString(),
-          },
-          {
-            id: "earlier",
-            firstPrompt: "Review open pull requests and identify blockers",
-            lastActive: "2026-03-08T11:00:00Z",
-          },
-          {
-            id: "older",
-            firstPrompt: "Plan the next release",
-            lastActive: "2026-02-20T11:00:00Z",
-          },
-        ]
-      : [],
-  );
-else if (kind === "session" && verb === "view")
-  print({
-    turns: [
+  send({
+    task: { id: taskId, contextId, status: { state: "TASK_STATE_WORKING" } },
+  });
+  if (prompt === "stop") {
+    artifact("wait", [
       {
-        messages:
-          value === "failed-session"
-            ? [{ from: "agent", text: "Saved failed turn" }]
-            : state.chat,
+        data: { name: "waiting" },
+        metadata: { "kagent.dev/a2a/part-type": "function_call" },
+      },
+    ]);
+    return;
+  }
+  if (prompt === "fail") {
+    send({
+      statusUpdate: {
+        taskId,
+        contextId,
+        status: {
+          state: "TASK_STATE_FAILED",
+          message: msg("Provider quota reached"),
+        },
+      },
+    });
+    return res.end();
+  }
+  if (state.chat.length) assert.equal(params.message.contextId, "test-session");
+  state.chat.push(prompt);
+  save();
+  if (prompt === "first") {
+    artifact("thought", [
+      {
+        text: "Checking sources",
+        metadata: { "kagent.dev/a2a/thought": true },
+      },
+    ]);
+    await delay(600);
+    artifact("tool", [
+      {
+        data: { name: "search", args: { query: "private query" } },
+        metadata: { "kagent.dev/a2a/part-type": "function_call" },
+      },
+    ]);
+    await delay(600);
+    artifact("reply", [{ text: "**Answer** " }]);
+    await delay(600);
+    artifact("reply", [{ text: "first" }], true);
+  }
+  artifact("reply", [{ text: "**Answer** " + prompt }]);
+  send({ statusUpdate: { taskId, contextId, status } });
+  res.end();
+}
+
+exports.start = async function (file, kubeconfig, t) {
+  const load = () => JSON.parse(fs.readFileSync(file, "utf8"));
+  const watches = new Set();
+  const server = http.createServer(async (req, res) => {
+    try {
+      assert.equal(req.headers.authorization, "Bearer fixture");
+      const state = load(),
+        save = () => fs.writeFileSync(file, JSON.stringify(state));
+      const url = new URL(req.url, origin);
+      const send = (value) => res.end(JSON.stringify(value));
+      const list = (items) =>
+        send({ metadata: { resourceVersion: "1" }, items });
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const body = raw && JSON.parse(raw);
+      res.setHeader("Content-Type", "application/json");
+      if (url.pathname.startsWith("/agents/")) {
+        assert.equal(req.headers["a2a-version"], "1.0");
+        return await rpc(state, body, res, save);
+      }
+      if (url.searchParams.has("watch")) {
+        assert.equal(url.searchParams.get("resourceVersion"), "1");
+        watches.add(res);
+        res.on("close", () => watches.delete(res));
+        res.flushHeaders();
+        return;
+      }
+      const [, resource, key] =
+        url.pathname.match(
+          /\/(namespaces|configmaps|agents|harnesses|mcps|modelconfigs|connections|connectors|triggers)(?:\/([^/]+))?$/,
+        ) || [];
+      if (resource === "namespaces") {
+        if (req.method === "POST") {
+          state.options.project.push(body.metadata.name);
+          save();
+          return send(body);
+        }
+        await delay(150);
+        return list(
+          state.options.project.map((name) => ({ metadata: metadata(name) })),
+        );
+      }
+      if (resource === "configmaps" && key === "kagent")
+        return send({ data: { url: origin } });
+      if (resource === "mcps") return list([{ metadata: metadata("github") }]);
+      if (resource === "modelconfigs")
+        return key
+          ? send(models.find((m) => m.metadata.name === key))
+          : list(models);
+      if (resource === "harnesses") {
+        const harness = { metadata: metadata("default"), spec: {} };
+        return key ? send(harness) : list([harness]);
+      }
+      if (resource === "connections")
+        return list(
+          ["slack", "ci"].map((name) => ({
+            metadata: metadata("acme-" + name),
+            spec: { connectorRef: { name } },
+            status:
+              name === "slack"
+                ? { reply: { modes: ["channel", "thread"], default: "thread" } }
+                : {},
+          })),
+        );
+      if (resource === "connectors")
+        return list([
+          {
+            metadata: metadata("slack"),
+            status: {
+              presets: [
+                {
+                  name: "dm",
+                  description: "Direct messages",
+                  trigger: { filter: 'event.type == "dm"' },
+                },
+              ],
+            },
+          },
+        ]);
+      if (resource === "triggers") {
+        if (!state.triggers) {
+          res.statusCode = 403;
+          return send({ message: "Forbidden" });
+        }
+        if (req.method === "POST") {
+          if (
+            state.triggers.some((x) => x.metadata.name === body.metadata.name)
+          ) {
+            res.statusCode = 409;
+            return send({ message: "Trigger already exists" });
+          }
+          assert.equal(body.spec.target.agentRef.name, "assistant");
+          if (body.spec.connectionRef.name === "acme-slack") {
+            assert.equal(body.spec.filter, 'event.type == "dm"');
+            assert.equal(body.spec.reply.mode, "channel");
+          } else assert.equal(body.spec.filter, 'event.type == "build.failed"');
+          body.metadata = metadata(body.metadata.name);
+          state.triggers.push(body);
+          save();
+          return send(body);
+        }
+        if (req.method === "DELETE") {
+          assert.equal(body.preconditions.uid, key);
+          state.triggers = state.triggers.filter(
+            (x) => x.metadata.name !== key,
+          );
+          save();
+          return send({});
+        }
+        return key
+          ? send(state.triggers.find((x) => x.metadata.name === key))
+          : list(state.triggers);
+      }
+      if (resource === "agents") {
+        if (req.method === "POST") {
+          assert.equal(body.spec.harnessRef.name, "default");
+          state.agents[body.metadata.name] = body.spec.template.inline;
+          save();
+          return send(body);
+        }
+        if (req.method === "PATCH") {
+          assert.equal(body.metadata.resourceVersion, "1");
+          await delay(500);
+          Object.assign(state.agents[key], body.spec.template.inline);
+          save();
+          return send(body);
+        }
+        const agents = Object.entries(state.agents).map(([name, inline]) => ({
+          metadata: metadata(name),
+          spec: { template: { inline }, harnessRef: { name: "default" } },
+          status: {
+            conditions: [
+              {
+                type: "Ready",
+                status: name === "developer" ? "False" : "True",
+              },
+            ],
+          },
+        }));
+        return key
+          ? send(agents.find((x) => x.metadata.name === key))
+          : list(agents);
+      }
+      throw Error(req.url);
+    } catch (e) {
+      console.error(e);
+      res.statusCode = 500;
+      res.end(JSON.stringify({ message: e.message }));
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const state = load();
+  const config = {
+    apiVersion: "v1",
+    kind: "Config",
+    clusters: [
+      {
+        name: "test",
+        cluster: { server: origin, "insecure-skip-tls-verify": true },
       },
     ],
-  });
-else throw Error(args);
-if (verb !== "list" && verb !== "view" && verb !== "get")
-  fs.writeFileSync(file, JSON.stringify(state));
+    users: state.options.account.map((name) => ({
+      name,
+      user: { token: "fixture" },
+    })),
+    contexts: state.options.account.flatMap((user) =>
+      state.options.tenant.map((tenant) => ({
+        name: user + "/" + tenant,
+        context: {
+          user,
+          namespace: state.project,
+          cluster: "test",
+          extensions: [{ name: "airohq.dev/tenant", extension: tenant }],
+        },
+      })),
+    ),
+    "current-context": state.account + "/" + state.tenant,
+  };
+  function write() {
+    fs.writeFileSync(kubeconfig, yaml.stringify(config));
+  }
+  write();
+  return {
+    unselect() {
+      config["current-context"] = "";
+      write();
+    },
+    change() {
+      for (const w of watches) w.end('{"type":"MODIFIED","object":{}}\n');
+    },
+  };
+};

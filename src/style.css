@@ -1428,3 +1428,18 @@ dialog .update-check input {
   width: auto;
   accent-color: var(--violet);
 }
+
+.thought {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0 12px;
+}
+.thought summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.thought .markdown {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  margin-top: 6px;
+}

@@ -1,7 +1,8 @@
 import { app, Menu, MenuItem, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { execute } from "./cli";
+import { execute, watchAgents } from "./workspace";
+let watching: AbortController | undefined;
 import { readFileSync, writeFileSync } from "node:fs";
 import { downloadDmg } from "./mac-update";
 import { autoUpdater } from "electron-updater";
@@ -35,12 +36,30 @@ function openWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.on("closed", () => {
+    watching?.abort();
     active?.abort();
     background?.abort();
   });
   setupUpdates(win);
   void win.loadFile(page);
 }
+ipcMain.on("watch-agents", (e, scope, id) => {
+  if (
+    e.senderFrame !== e.sender.mainFrame ||
+    e.senderFrame?.url !== pathToFileURL(page).href
+  )
+    return;
+  watching?.abort();
+  if (!scope) return;
+  const controller = new AbortController();
+  watching = controller;
+  void watchAgents(scope, controller.signal, (agents) => {
+    if (!controller.signal.aborted && !e.sender.isDestroyed())
+      e.sender.send("agents", id, agents);
+  }).catch(() => {
+    /* The workspace may have changed outside Desktop. Refresh on focus. */
+  });
+});
 ipcMain.handle("request", async (e, action) => {
   if (
     e.senderFrame !== e.sender.mainFrame ||
@@ -48,7 +67,7 @@ ipcMain.handle("request", async (e, action) => {
     active
   )
     throw Error("Request unavailable");
-  // A polling read should never block a user-initiated operation.
+  // A background read should never block a user-initiated operation.
   background?.abort();
   if (action.op === "agents") {
     const read = new AbortController();
@@ -77,7 +96,7 @@ ipcMain.handle("request", async (e, action) => {
   }
 });
 ipcMain.on("stop", (e) => {
-  if (e.senderFrame === e.sender.mainFrame) active?.abort();
+  if (e.senderFrame === e.sender.mainFrame) active?.abort("stop");
 });
 app.whenReady().then(() => {
   if (app.dock && !updateRepo) {
