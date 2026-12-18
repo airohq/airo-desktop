@@ -166,6 +166,87 @@ exports.start = async function (file, kubeconfig, t) {
         res.flushHeaders();
         return;
       }
+      const providerPath = "/apis/models.airohq.dev/v1alpha1/providers";
+      const labels = { "airohq.dev/tenant": "acme" };
+      const conditions = [
+        {
+          type: "Ready",
+          status: "False",
+          reason: "CredentialsRequired",
+          observedGeneration: 1,
+        },
+      ];
+      if (url.pathname === providerPath) {
+        if (req.method === "POST") {
+          assert.deepEqual(body.metadata, { name: "acme-demo", labels });
+          assert.deepEqual(body.spec, {
+            type: "OpenAICompatible",
+            baseURL: "https://example.com/v1",
+          });
+          state.provider = {
+            ...body,
+            metadata: { ...metadata("acme-demo"), labels, generation: 1 },
+            status: { conditions, request: "demo-key", audience: "fixture" },
+          };
+          save();
+          return send(state.provider);
+        }
+        assert.equal(
+          url.searchParams.get("labelSelector"),
+          "airohq.dev/tenant=acme",
+        );
+        return list(
+          [
+            state.provider,
+            {
+              metadata: {
+                name: "beta-other",
+                labels: { "airohq.dev/tenant": "beta" },
+              },
+            },
+          ].filter(Boolean),
+        );
+      }
+      if (url.pathname === providerPath + "/acme-demo") {
+        if (req.method === "DELETE") {
+          assert.deepEqual(body.preconditions, {
+            uid: "acme-demo",
+            resourceVersion: "1",
+          });
+          delete state.provider;
+          save();
+          return send({});
+        }
+        return send(state.provider);
+      }
+      if (
+        url.pathname ===
+        "/apis/credentials.airohq.dev/v1alpha1/credentialrequests/demo-key"
+      )
+        return send({
+          metadata: {
+            ...metadata("demo-key"),
+            generation: 1,
+            labels,
+            ownerReferences: [{ controller: true, uid: "acme-demo" }],
+          },
+          spec: { audience: "fixture", fields: [{ name: "apiKey" }] },
+          status: { conditions },
+        });
+      if (
+        url.pathname ===
+        "/apis/submissions.airohq.dev/v1alpha1/credentialsubmissions"
+      ) {
+        assert.equal(req.method, "POST");
+        assert.deepEqual(body.spec, {
+          requestRef: metadata("demo-key"),
+          values: { apiKey: "fixture-key" },
+        });
+        state.provider.status.conditions = [{ type: "Ready", status: "True" }];
+        state.provider.status.modelCount = 2;
+        save();
+        return send({});
+      }
       const [, resource, key] =
         url.pathname.match(
           /\/(namespaces|configmaps|agents|harnesses|mcps|modelconfigs|connections|connectors|triggers)(?:\/([^/]+))?$/,

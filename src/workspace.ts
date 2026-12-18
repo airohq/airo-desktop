@@ -1,3 +1,4 @@
+import { manageProviders } from "./provider-resources";
 import { name, configuration, Cluster } from "./kube";
 import { chat } from "./chat";
 import { resolveSkill } from "./skill";
@@ -325,6 +326,16 @@ export async function execute(
     }
     signal.throwIfAborted();
     return w;
+  }
+  switch (a.op) {
+    case "providers":
+    case "createProvider":
+    case "setupProvider":
+    case "deleteProvider":
+      return manageProviders(
+        cfg.connect({ ...a.scope, project: cfg.project }, signal),
+        a,
+      );
   }
   const k = cfg.connect(a.scope, signal);
   const { project, tenant } = a.scope;

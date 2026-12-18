@@ -1,5 +1,22 @@
 export type Choice = { current: string; names: string[] };
 export type Scope = { account: string; tenant: string; project: string };
+export type TenantScope = Pick<Scope, "account" | "tenant">;
+export type Provider = {
+  name: string;
+  uid: string;
+  generation: number;
+  type: string;
+  baseURL?: string;
+  ready: boolean;
+  reason?: string;
+  models: number;
+};
+export type ProviderAction = { scope: TenantScope } & (
+  | { op: "providers" }
+  | { op: "createProvider"; name: string; type: string; baseURL: string }
+  | { op: "setupProvider"; provider: Provider; apiKey: string }
+  | { op: "deleteProvider"; provider: Provider }
+);
 export type TriggerConnection = {
   name: string;
   presets: { name: string; description: string }[];
@@ -41,6 +58,7 @@ export type Session = {
 export type Message = { thought?: string; from: string; text: string };
 type Target = { scope: Scope; agent: string };
 export type Action =
+  | ProviderAction
   | { op: "accounts" }
   | { op: "load"; account?: string }
   | { op: "connections"; scope: Scope }
@@ -94,7 +112,9 @@ export type Result<T extends Action> = T extends { op: "accounts" }
             ? Workspace
             : T extends { op: "agents" }
               ? Agent[]
-              : void;
+              : T extends { op: "providers" }
+                ? Provider[]
+                : void;
 export type ChatEvent =
   { thought: string } | { delta: string } | { activity: string };
 export interface API {

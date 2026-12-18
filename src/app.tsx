@@ -242,7 +242,7 @@ function WorkspaceView({
       if (
         (e.metaKey || e.ctrlKey) &&
         e.key.toLowerCase() === "k" &&
-        !dialog.current?.open
+        !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
         find(true);

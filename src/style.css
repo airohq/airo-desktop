@@ -1443,3 +1443,8 @@ dialog .update-check input {
   border-left: 2px solid var(--line);
   margin-top: 6px;
 }
+
+dialog.providers {
+  width: 560px;
+  overflow-wrap: anywhere;
+}
