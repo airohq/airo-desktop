@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   Building2,
+  Blocks,
   Camera,
   Check,
   ChevronDown,
@@ -10,6 +11,7 @@ import {
   Trash2,
   LogOut,
 } from "lucide-react";
+import { Providers } from "./providers";
 import { useUpdates } from "./updates";
 import type { Scope, Workspace } from "./api";
 
@@ -111,7 +113,9 @@ export function ProfileMenu(
     discard: () => boolean;
   },
 ) {
-  const updates = useUpdates(props);
+  const [providers, showProviders] = useState(false);
+  const tenant = props.data?.tenant.current ?? "";
+  const updates = useUpdates({ ...props, blocked: props.blocked || providers });
   const indicator = updates?.pending ? (
     <updates.Icon
       size={18}
@@ -171,6 +175,15 @@ export function ProfileMenu(
       </button>
       <div popover="auto" id="profile-nav" className="nav-menu">
         <Choices kind="tenant" {...props} />
+        <button
+          disabled={!tenant || !account}
+          onClick={(e) => {
+            e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+            showProviders(true);
+          }}
+        >
+          <Blocks size={16} /> Model providers
+        </button>
         <input
           hidden
           ref={file}
@@ -218,6 +231,12 @@ export function ProfileMenu(
           </button>
         </div>
       </div>
+      {providers && (
+        <Providers
+          scope={{ account, tenant }}
+          onClose={() => showProviders(false)}
+        />
+      )}
       {updates?.dialog}
     </footer>
   );

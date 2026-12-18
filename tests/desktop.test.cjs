@@ -114,6 +114,29 @@ test(
       "acme-development",
     );
     assert.equal(await p.locator(".accounts").count(), 0);
+    await click("Account and tenant");
+    await click("Model providers");
+    const providers = p.getByRole("dialog", { name: "Model providers" });
+    await providers.getByText("No model providers yet").waitFor();
+    await click("Add provider");
+    await providers.getByLabel("Provider name").fill("demo");
+    await providers
+      .getByLabel("Provider type")
+      .selectOption("OpenAICompatible");
+    await providers.getByLabel("HTTPS base URL").fill("https://example.com/v1");
+    await click("Create provider");
+    await click("Set API key");
+    await providers.getByLabel("API key").fill("fixture-key");
+    await click("Save key");
+    await providers.getByText(/Ready · 2 models/).waitFor();
+    await click("Rotate key");
+    assert.equal(await providers.getByLabel("API key").inputValue(), "");
+    await click("Cancel");
+    await click("Delete acme-demo");
+    await click("Delete provider");
+    await providers.getByText("No model providers yet").waitFor();
+    await click("Close providers");
+    await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
     fixture.unselect();
     await p.reload();

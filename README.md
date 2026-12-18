@@ -28,6 +28,16 @@ Desktop restores the last tenant and project for the chosen account. Each tenant
 
 The avatar shows initials or a photo you choose locally for that account. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches refresh agents and triggers. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
 
+### Tenant model providers
+
+Open **Account and tenant** at the bottom of the sidebar and choose **Model providers**. Check the tenant name in the dialog before making changes. Providers are shared across its projects, even when no project is selected.
+
+Choose **Add provider**, enter a name and select a type. OpenAI-compatible providers require an HTTPS base URL including the version path. Airo prefixes the name with the tenant. After creation, choose **Set API key**, then **Refresh** to check readiness and the discovered model count. **Rotate key** replaces the shared key. Deleting a provider can interrupt agents across the tenant.
+
+Desktop submits keys directly to the cluster through the CredentialSubmission API.
+
+### Project agents
+
 Click the + button beside search, enter a name and instructions, and optionally specify a harness and model. The project defaults apply when available. Click the agent name in the chat header to toggle the read-only details panel. The gear opens [Agent settings](docs/agent-settings.png). Choose **Back to chat** to return to your conversation and draft. External templates are read-only.
 
 In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
