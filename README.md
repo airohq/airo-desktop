@@ -1,10 +1,10 @@
 # Airo Desktop
 
-A desktop agent builder using Electron, React, TypeScript, Tailwind CSS and the shadcn/ui Button. The Electron main process runs the installed Airo CLI with argument arrays. A sandboxed renderer calls a small preload API. Credentials and workspace defaults stay with the CLI.
+A desktop agent builder using Electron, React, TypeScript, Tailwind CSS and the shadcn/ui Button. Electron main talks directly to Kubernetes and the A2A 1.0 gateway. A sandboxed renderer calls a small preload API. See [DESIGN.md](DESIGN.md) for the architecture.
 
 ## Run
 
-Install Node.js 24 or newer and the Airo CLI (tested with 0.31.0). Run `airo login` in Terminal before first use.
+Install Node.js 24 or newer and the Airo CLI for login and kubeconfig credential refresh. Run `airo login` in Terminal before first use.
 
 ```sh
 npm ci
@@ -15,8 +15,8 @@ On macOS, `npm start` and local packages built without `AIRO_RELEASE_REPO` show 
 
 - `npm run build` type-checks TypeScript and builds the local renderer.
 - `npm run package` produces an unpacked desktop app for the current host under `release/`. The macOS build is for local use, without Developer ID signing or notarization.
-- `npm test` launches Electron with a temporary CLI fixture on macOS and Linux. It exercises switching, project and agent creation, Markdown instruction edits, skills, MCPs, chat continuation and session history. The fixture uses a Unix executable and is skipped on Windows.
-- After building, `node scripts/check-live.cjs` checks the current project's agent list with the real CLI. Optionally set `AIRO_CHECK_AGENT` to an inline agent with an instruction to inspect its settings and open its most recent session. Pass a packaged executable path as the first argument to test that build.
+- `npm test` launches Electron with a temporary kubeconfig and local Kubernetes and A2A fixtures on macOS and Linux. It exercises switching, project and agent creation, Markdown instruction edits, skills, MCPs, chat continuation and session history. The Electron suite runs on macOS and Linux.
+- After building, `node scripts/check-live.cjs` checks the current project's agent list via the current kubeconfig. Optionally set `AIRO_CHECK_AGENT` to an inline agent with an instruction to inspect its settings and open its most recent session. Pass a packaged executable path as the first argument to test that build.
 
 The app finds `airo` on PATH and checks the standard Homebrew directories on macOS. Launch from a terminal to inherit a custom KUBECONFIG.
 
@@ -24,9 +24,9 @@ The app finds `airo` on PATH and checks the standard Homebrew directories on mac
 
 Airo opens the current CLI account, tenant and project from kubeconfig on launch. If no account is selected, choose one on the landing page. Use the profile menu at the bottom of the sidebar to change tenants or choose **Switch account…** to return to the landing page. This leaves CLI sign-ins intact. To add an account, use `airo login` in Terminal before launching the app.
 
-The CLI restores the last tenant and project for the chosen account. Each tenant remembers its project through the namespace in kubeconfig. Switching account, tenant or project clears the active agent and conversation.
+Desktop restores the last tenant and project for the chosen account. Each tenant remembers its project through the namespace in kubeconfig. Switching account, tenant or project clears the active agent and conversation.
 
-The avatar shows initials or a photo you choose locally for that account. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. The agent list updates on window focus and every 45 seconds while active. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
+The avatar shows initials or a photo you choose locally for that account. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches refresh agents and triggers. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
 
 Click the + button beside search, enter a name and instructions, and optionally specify a harness and model. The project defaults apply when available. Click the agent name in the chat header to toggle the read-only details panel. The gear opens [Agent settings](docs/agent-settings.png). Choose **Back to chat** to return to your conversation and draft. External templates are read-only.
 
@@ -34,15 +34,15 @@ In **General**, choose a **Provider** and **Model**, then click **Save**. Each c
 
 In settings, use **Add skill** under **Knowledge**, **Add MCP server** under **Access**, or **Add trigger** under **Routines**. Fill in the dialog and choose **Add**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 
-For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list. Creating triggers requires an Airo CLI with `airo trigger create` support (available in 0.33.0).
+For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list.
 
 In [Instruction](docs/instruction-preview.png), type `##` followed by a space for a heading or `-` followed by a space for a bullet. Tiptap formats the text in place. Use **Full page** to hide the navigation and press Escape to bring it back. Save with ⌘S on Mac or Ctrl+S elsewhere before changing skills or MCP connections. Airo saves the Markdown source.
 
 Changes to skills, MCP servers and triggers save immediately. The dialog shows progress while adding an item. When removing an item, its row shows **Removing…** until the list refreshes.
 
-Press Enter to send, Shift+Enter for a line break. Selecting an agent starts a fresh chat. Click the history icon to open the [Sessions list](docs/sessions.png) between the agents and chat. Select a conversation to resume it or click the compose icon beside **Sessions** to start a new one. Click the history icon again to close the list and keep your chat open. Airo remembers the Sessions and agent details panels across agents and restarts on this device. On narrow windows, Sessions temporarily hides agent details. Replies appear when the CLI finishes. Chat messages are passed as CLI arguments and can appear in the local process list.
+Press Enter to send, Shift+Enter for a line break. Selecting an agent starts a fresh chat. Click the history icon to open the [Sessions list](docs/sessions.png) between the agents and chat. Select a conversation to resume it or click the compose icon beside **Sessions** to start a new one. Click the history icon again to close the list and keep your chat open. Airo remembers the Sessions and agent details panels across agents and restarts on this device. On narrow windows, Sessions temporarily hides agent details. Replies stream into the transcript. Expand **Thinking summary** when the provider supplies one. Use the eye button for a live Markdown preview.
 
-**Stop waiting** ends the local wait. Remote operations may continue. Refresh to check the resulting state.
+**Stop response** requests cancellation when the gateway has assigned a task ID. Before that, or for other operations, **Stop waiting** ends the local wait. Remote operations may continue. Refresh to check the resulting state.
 
 ## Interface
 
@@ -90,4 +90,4 @@ Before announcing the first release, install a signed build on each platform, op
 
 Set the Actions repository variable `MANUAL_MAC_DEV=true` to publish ad-hoc signed universal DMGs with manual installation for Dev builds. Set `WINDOWS_TEST_ONLY_DEV=true` to keep Windows Dev builds as temporary test artifacts. Remove each variable when signing is configured for that platform. Stable releases always require all platforms.
 
-With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable Ubuntu 22.04 runner starts the previous build with a fixture CLI, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app invokes the CLI on startup.
+With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable Ubuntu 22.04 runner starts the previous build with a fixture credential plugin, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app requests credentials on startup.

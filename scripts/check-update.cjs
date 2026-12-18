@@ -19,7 +19,42 @@ async function smoke() {
   const image = join(temp, "Airo.AppImage");
   const home = mkdtempSync(join(temp, "smoke-"));
   const marker = join(home, "started");
-  // Airo invokes the CLI when restoring the account on every launch.
+  // Older builds spawn the CLI directly. Native builds request the configured
+  // credential plugin while restoring this disposable workspace.
+  const kubeconfig = join(home, "config");
+  writeFileSync(
+    kubeconfig,
+    JSON.stringify({
+      apiVersion: "v1",
+      kind: "Config",
+      "current-context": "smoke",
+      contexts: [
+        {
+          name: "smoke",
+          context: {
+            cluster: "local",
+            user: "test",
+            namespace: "test",
+            extensions: [{ name: "airohq.dev/tenant", extension: "test" }],
+          },
+        },
+      ],
+      clusters: [{ name: "local", cluster: { server: "https://127.0.0.1:1" } }],
+      users: [
+        {
+          name: "test",
+          user: {
+            exec: {
+              apiVersion: "client.authentication.k8s.io/v1",
+              command: "airo",
+              args: ["credential"],
+              interactiveMode: "Never",
+            },
+          },
+        },
+      ],
+    }),
+  );
   writeFileSync(
     join(home, "airo"),
     '#!/bin/sh\ntouch "$HOME/started"\nexit 1\n',
@@ -38,6 +73,7 @@ async function smoke() {
       env: {
         ...process.env,
         HOME: home,
+        KUBECONFIG: kubeconfig,
         PATH: home + ":" + process.env.PATH,
         APPIMAGE: image,
         APPIMAGE_EXTRACT_AND_RUN: "1",
@@ -80,7 +116,7 @@ async function smoke() {
       .getByRole("button", { name: "Restart now" })
       .waitFor({ timeout: 180000 });
     assert.equal((await state()).status, "ready");
-    unlinkSync(marker);
+    if (existsSync(marker)) unlinkSync(marker);
     console.log("Download ready");
     const closed = once(app, "exit", { signal: AbortSignal.timeout(30000) });
     await click("Restart now");

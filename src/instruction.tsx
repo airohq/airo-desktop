@@ -61,7 +61,7 @@ export function Instruction({
       edit(source.current);
     },
   });
-  // Only reset the document for changes from outside the editor (e.g. a CLI refresh).
+  // Only reset the document for changes from outside the editor (e.g. a workspace refresh).
   useEffect(() => {
     if (editor && source.current !== value) {
       source.current = value;

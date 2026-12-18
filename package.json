@@ -41,8 +41,12 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "@a2a-js/sdk": "^1.3.0",
+    "@kubernetes/client-node": "^2.0.3",
     "electron-updater": "^6.8.11",
-    "semver": "^7.8.6"
+    "semver": "^7.8.6",
+    "undici": "^8.14.1",
+    "yaml": "^2.9.1"
   },
   "description": "Airo desktop agent builder",
   "author": "Airo",

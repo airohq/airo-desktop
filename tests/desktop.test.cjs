@@ -10,9 +10,7 @@ test(
   async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "airo-fixture-"));
     const file = path.join(dir, "state.json");
-    const cli = path.join(dir, "airo");
-    fs.copyFileSync(path.join(__dirname, "fixture.cjs"), cli);
-    fs.chmodSync(cli, 0o700);
+    const kubeconfig = path.join(dir, "config");
     fs.writeFileSync(
       file,
       JSON.stringify({
@@ -57,13 +55,14 @@ test(
         chat: [],
       }),
     );
+    const fixture = await require("./fixture.cjs").start(file, kubeconfig, t);
     const launch = () =>
       electron.launch({
         args: ["--user-data-dir=" + path.join(dir, "profile"), "."],
         env: {
           ...process.env,
           PATH: dir + path.delimiter + process.env.PATH,
-          AIRO_FIXTURE: file,
+          KUBECONFIG: kubeconfig,
         },
       });
     let app = await launch();
@@ -116,9 +115,7 @@ test(
     );
     assert.equal(await p.locator(".accounts").count(), 0);
     // Without a current account, even a populated account list needs an explicit choice.
-    const unselected = JSON.parse(fs.readFileSync(file, "utf8"));
-    unselected.account = "";
-    fs.writeFileSync(file, JSON.stringify(unselected));
+    fixture.unselect();
     await p.reload();
     await p.locator(".accounts").waitFor();
     assert.equal(await p.locator(".row").count(), 0);
@@ -312,7 +309,7 @@ test(
     updated.agents.discovered = { systemPrompt: "Hello" };
     fs.writeFileSync(file, JSON.stringify(updated));
     await p.getByPlaceholder("Message assistant").fill("keep my draft");
-    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+    fixture.change();
     await p.locator('.row[title="discovered"]').waitFor();
     await triggers.getByText("build-failed").waitFor();
     fs.writeFileSync(file, JSON.stringify({ ...updated, triggers: null }));
@@ -352,8 +349,10 @@ test(
     await p.locator(".accounts").waitFor();
     assert.equal(await p.locator("aside").count(), 0);
     assert.equal(
-      JSON.parse(fs.readFileSync(file, "utf8")).account,
-      "alex.morgan+demo@example.com",
+      require("yaml").parse(fs.readFileSync(kubeconfig, "utf8"))[
+        "current-context"
+      ],
+      "alex.morgan+demo@example.com/acme",
     );
     await click("alex@example.com");
     await checkSelection();
@@ -494,7 +493,7 @@ test(
     assert.equal(await p.getByLabel("Skill source").count(), 0);
     await click("Add skill");
     const source = modal.getByLabel("Skill source");
-    await source.fill("org/repo@pdf");
+    await source.fill("org/repo/pdf@" + "a".repeat(40));
     await click("Add");
     await modal.getByText("Adding skill").waitFor();
     await idle();
@@ -504,10 +503,10 @@ test(
     await idle();
     assert.equal(await p.locator(".editor li").count(), 0);
     await click("Add skill");
-    await source.fill("org/repo@missing");
+    await source.fill("invalid");
     await click("Add");
     await p.getByRole("alert").waitFor();
-    assert.equal(await source.inputValue(), "org/repo@missing");
+    assert.equal(await source.inputValue(), "invalid");
     assert.equal(await p.locator(".editor li").count(), 0);
     await click("Dismiss");
     await click("Cancel");
@@ -574,7 +573,12 @@ test(
           await p.locator(".notice.progress, .composer .avatar").count(),
           0,
         );
-        await button("Stop waiting").waitFor();
+        await button("Stop response").waitFor();
+        await p.locator(".thought summary").waitFor();
+        assert.equal(
+          await p.locator(".thought .markdown").textContent(),
+          "Checking sources",
+        );
         await status.filter({ hasText: /^Using search…$/ }).waitFor();
         await p
           .locator("article strong")
@@ -586,7 +590,7 @@ test(
       assert.equal(await p.locator(".transcript [role=status]").count(), 0);
       const answer = p.locator("article").last();
       assert.equal(
-        await answer.locator(".markdown").innerText(),
+        await answer.locator(":scope > .markdown").innerText(),
         "Answer " + text.replaceAll("**", ""),
       );
       assert.equal(
@@ -633,6 +637,13 @@ test(
     );
     await newSession.click();
     await click("Sessions");
+    await p.getByPlaceholder("Message demo").fill("stop");
+    await click("Send");
+    await p.getByText("Using waiting…").waitFor();
+    await click("Stop response");
+    await p.getByRole("alert").waitFor();
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).canceled, true);
+    await click("Dismiss");
     await p.getByPlaceholder("Message demo").fill("fail");
     await click("Send");
     await p.getByRole("alert").waitFor();
