@@ -1,4 +1,5 @@
 import { MarkdownText } from "./markdown-text";
+import { ModelFields } from "./model-fields";
 import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
 import { TriggerFields } from "./trigger-fields";
@@ -194,6 +195,7 @@ function WorkspaceView({
     cycle: () => setMood((index) => (index + 1) % moods.length),
   };
   const [query, search] = useState("");
+  const [model, setModel] = useState<string>();
   const [prompt, edit] = useState("");
   const [draft, compose] = useState("");
   const [preview, setPreview] = useState(false);
@@ -255,7 +257,9 @@ function WorkspaceView({
   }, [finding]);
   const bottom = useRef<HTMLDivElement>(null);
   const selected = w?.agents.find((a) => a.name === agent);
-  const dirty = prompt !== (selected?.prompt ?? "");
+  const promptChanged = prompt !== (selected?.prompt ?? "");
+  const modelChanged = model !== undefined && model !== selected?.model;
+  const dirty = promptChanged || modelChanged;
   const scope = {
     account: w?.account.current ?? "",
     tenant: w?.tenant.current ?? "",
@@ -311,6 +315,7 @@ function WorkspaceView({
     );
     const active = unchanged ? next : undefined;
     select(active?.name ?? "");
+    setModel(undefined);
     edit(active?.prompt ?? "");
     if (!keepChat || !active) {
       manage(false);
@@ -362,7 +367,7 @@ function WorkspaceView({
           reset();
           edit("");
           setSessions([]);
-        } else if (current && !dirty) edit(current.prompt ?? "");
+        } else if (current && !promptChanged) edit(current.prompt ?? "");
         setW((prev) => (prev ? { ...prev, agents } : prev));
       } catch {
         /* Keep the last list on transient failures and retry on focus. */
@@ -385,6 +390,7 @@ function WorkspaceView({
     busy,
     form,
     dirty,
+    promptChanged,
     !!draft,
   ]);
 
@@ -420,6 +426,7 @@ function WorkspaceView({
     if (!discard()) return;
     reset();
     manage(false);
+    setModel(undefined);
     select(name);
     edit(w?.agents.find((a) => a.name === name)?.prompt ?? "");
     setSessions([]);
@@ -772,6 +779,11 @@ function WorkspaceView({
               <AgentSettings
                 agent={selected}
                 bot={bot}
+                models={w.models}
+                model={model ?? selected.model}
+                changeModel={(name) =>
+                  setModel(name === selected.model ? undefined : name)
+                }
                 prompt={prompt}
                 edit={edit}
                 add={addItem}
@@ -780,12 +792,18 @@ function WorkspaceView({
                 failed={error ? failedUpdate?.kind : undefined}
                 save={() =>
                   run({ kind: "instruction" }, async () => {
-                    await request({ op: "update", ...target, prompt });
+                    await request({
+                      op: "update",
+                      ...target,
+                      prompt: promptChanged ? prompt : undefined,
+                      model: modelChanged ? model : undefined,
+                    });
                     await load(agent, true);
                   })
                 }
                 back={() => {
                   if (dirty && !confirm("Discard unsaved settings?")) return;
+                  setModel(undefined);
                   edit(selected.prompt ?? "");
                   manage(false);
                 }}
@@ -1073,7 +1091,7 @@ function WorkspaceView({
                       name="harness"
                       placeholder="Harness (project default)"
                     />
-                    <input name="model" placeholder="Model (project default)" />
+                    <ModelFields models={w.models} />
                   </>
                 )}
                 <div className="flex gap-2 justify-end">

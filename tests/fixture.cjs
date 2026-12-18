@@ -90,6 +90,24 @@ else if (kind === "connection" && verb === "list") {
   check.equal(flag("-o"), "json");
   if (!state.triggers) process.exit(1);
   print({ items: state.triggers });
+} else if (kind === "modelconfig" && verb === "list") {
+  check.equal(flag("-o"), "json");
+  print({
+    items: [
+      {
+        metadata: { name: "fast" },
+        spec: { provider: "Anthropic", model: "haiku" },
+      },
+      {
+        metadata: { name: "mini" },
+        spec: { provider: "OpenAI", model: "gpt-mini" },
+      },
+      {
+        metadata: { name: "large" },
+        spec: { provider: "OpenAI", model: "gpt-large" },
+      },
+    ],
+  });
 } else if (kind === "agent") {
   if (verb === "list")
     print({
@@ -104,11 +122,15 @@ else if (kind === "connection" && verb === "list") {
       })),
     });
   else if (verb === "update" || verb === "create") {
-    check.equal(flag("--prompt-file"), "-");
-    state.agents[value] = {
-      ...state.agents[value],
-      systemPrompt: fs.readFileSync(0, "utf8"),
-    };
+    const target = (state.agents[value] ??= {});
+    if (args.includes("--prompt-file")) {
+      check.equal(flag("--prompt-file"), "-");
+      target.systemPrompt = fs.readFileSync(0, "utf8");
+    }
+    if (args.includes("--model")) {
+      if (verb === "update") check.ok(!args.includes("--prompt-file"));
+      target.modelConfig = { name: flag("--model") };
+    }
   } else {
     const add = value === "add",
       name = flag("--");

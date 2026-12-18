@@ -72,6 +72,9 @@ test(
       fs.rmSync(dir, { recursive: true });
     });
     let p = await app.firstWindow();
+    if (process.platform === "darwin") {
+      assert.equal(await app.evaluate(({ app }) => app.dock.getBadge()), "DEV");
+    }
     p.setDefaultTimeout(12000);
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(
@@ -400,10 +403,30 @@ test(
     await click("New agent");
     await p.locator("dialog input").first().fill("demo");
     await p.locator("dialog textarea").fill("Be helpful");
+    await modal.getByLabel("Provider").selectOption("Anthropic");
     await click("Create");
     await idle();
     await click("Agent settings");
     const prompt = p.getByLabel("Instruction");
+    assert.equal(await prompt.innerText(), "Be helpful");
+    const provider = p.locator(".editor").getByLabel("Provider");
+    const model = p
+      .locator(".editor")
+      .getByRole("combobox", { name: "Model", exact: true });
+    assert.equal(await provider.inputValue(), "Anthropic");
+    assert.equal(await model.inputValue(), "fast");
+    await provider.selectOption("OpenAI");
+    assert.deepEqual(await model.locator("option").allTextContents(), [
+      "gpt-large · large",
+      "gpt-mini · mini",
+    ]);
+    await model.selectOption("mini");
+    await click("Save");
+    await idle();
+    assert.equal(
+      JSON.parse(fs.readFileSync(file, "utf8")).agents.demo.modelConfig.name,
+      "mini",
+    );
     assert.equal(await prompt.innerText(), "Be helpful");
     await click("Full page");
     assert.equal(await p.locator("main > aside").first().isVisible(), false);

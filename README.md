@@ -11,6 +11,8 @@ npm ci
 npm start
 ```
 
+On macOS, `npm start` and local packages built without `AIRO_RELEASE_REPO` show a **DEV** badge on the Airo Dock icon.
+
 - `npm run build` type-checks TypeScript and builds the local renderer.
 - `npm run package` produces an unpacked desktop app for the current host under `release/`. The macOS build is for local use, without Developer ID signing or notarization.
 - `npm test` launches Electron with a temporary CLI fixture on macOS and Linux. It exercises switching, project and agent creation, Markdown instruction edits, skills, MCPs, chat continuation and session history. The fixture uses a Unix executable and is skipped on Windows.
@@ -27,6 +29,8 @@ The CLI restores the last tenant and project for the chosen account. Each tenant
 The avatar shows initials or a photo you choose locally for that account. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. The agent list updates on window focus and every 45 seconds while active. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
 
 Click the + button beside search, enter a name and instructions, and optionally specify a harness and model. The project defaults apply when available. Click the agent name in the chat header to toggle the read-only details panel. The gear opens [Agent settings](docs/agent-settings.png). Choose **Back to chat** to return to your conversation and draft. External templates are read-only.
+
+In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
 
 In settings, use **Add skill** under **Knowledge**, **Add MCP server** under **Access**, or **Add trigger** under **Routines**. Fill in the dialog and choose **Add**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 

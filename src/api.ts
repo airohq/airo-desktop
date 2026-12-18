@@ -22,7 +22,9 @@ export type Agent = {
   servers: string[];
   ready: boolean;
 };
+export type ModelConfig = { name: string; provider: string; model: string };
 export type Workspace = {
+  models: ModelConfig[] | null;
   account: Choice;
   tenant: Choice;
   project: Choice;
@@ -48,10 +50,15 @@ export type Action =
   | (Target &
       (
         | {
-            op: "create" | "update";
+            op: "create";
             prompt: string;
             model?: string;
             harness?: string;
+          }
+        | {
+            op: "update";
+            prompt?: string;
+            model?: string;
           }
         | {
             op: "createTrigger";

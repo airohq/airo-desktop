@@ -8,6 +8,7 @@ import { autoUpdater } from "electron-updater";
 import { createUpdater, type Preferences } from "./updater";
 import type { UpdateState } from "./api";
 const page = join(__dirname, "ui/index.html");
+const updateRepo = app.isPackaged && require("../package.json").updateRepo;
 let background: AbortController | undefined;
 let active: AbortController | undefined;
 function openWindow() {
@@ -78,12 +79,17 @@ ipcMain.handle("request", async (e, action) => {
 ipcMain.on("stop", (e) => {
   if (e.senderFrame === e.sender.mainFrame) active?.abort();
 });
-app.whenReady().then(openWindow);
+app.whenReady().then(() => {
+  if (app.dock && !updateRepo) {
+    if (!app.isPackaged) app.dock.setIcon(join(__dirname, "../brand/airo.png"));
+    app.dock.setBadge("DEV");
+  }
+  openWindow();
+});
 app.on("window-all-closed", () => app.quit());
 
 function setupUpdates(win: BrowserWindow) {
-  const repo = app.isPackaged && require("../package.json").updateRepo;
-  if (!repo || (process.platform === "linux" && !process.env.APPIMAGE)) {
+  if (!updateRepo || (process.platform === "linux" && !process.env.APPIMAGE)) {
     ipcMain.handle("update", () => null);
     return;
   }
@@ -107,7 +113,7 @@ function setupUpdates(win: BrowserWindow) {
   }
   const updater = createUpdater(
     manualMac ? downloadDmg : autoUpdater,
-    repo,
+    updateRepo,
     app.getVersion(),
     prefs,
     (value) => writeFileSync(file, JSON.stringify(value)),

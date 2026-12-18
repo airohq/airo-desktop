@@ -15,7 +15,8 @@ import {
   Zap,
   X,
 } from "lucide-react";
-import type { Agent, Trigger } from "./api";
+import { ModelFields } from "./model-fields";
+import type { Agent, Trigger, ModelConfig } from "./api";
 import { InteractiveBot } from "./interactive-bot";
 import { Button } from "./ui/button";
 
@@ -248,6 +249,9 @@ export type SettingsUpdate =
 type EditorProps = Identity &
   Controls & {
     failed?: SettingsUpdate["kind"];
+    models: ModelConfig[] | null;
+    model: string;
+    changeModel: (name: string) => void;
     prompt: string;
     edit: (value: string) => void;
     save: () => void;
@@ -256,6 +260,9 @@ type EditorProps = Identity &
 export function AgentSettings({
   agent,
   bot,
+  models,
+  model,
+  changeModel,
   prompt,
   edit,
   save,
@@ -268,16 +275,22 @@ export function AgentSettings({
   const controls = { add, remove, pending };
   const [index, select] = useState(0);
   const [expanded, expand] = useState(false);
+  const dirty =
+    agent.prompt !== null && (agent.prompt !== prompt || agent.model !== model);
   const canSave =
-    index === 0 && agent.prompt !== prompt && !!prompt.trim() && !pending;
-  const dirty = agent.prompt !== prompt;
+    index === 0 &&
+    dirty &&
+    (agent.prompt === prompt || !!prompt.trim()) &&
+    !pending;
   const current =
     agent.prompt === null
       ? "trigger"
       : (["instruction", "skill", "mcp", "trigger"] as const)[index];
   const status =
     pending?.kind === "instruction"
-      ? "Saving instruction"
+      ? agent.model !== model
+        ? "Saving settings"
+        : "Saving instruction"
       : "Removing " + (current === "mcp" ? "MCP" : current);
 
   return (
@@ -397,9 +410,19 @@ export function AgentSettings({
               aria-labelledby={"agent-tab-" + index}
             >
               {current === "instruction" ? (
-                <React.Suspense fallback={null}>
-                  <Instruction key={agent.name} value={prompt} edit={edit} />
-                </React.Suspense>
+                <>
+                  {" "}
+                  {!expanded && (
+                    <ModelFields
+                      models={models}
+                      value={model}
+                      change={changeModel}
+                    />
+                  )}{" "}
+                  <React.Suspense fallback={null}>
+                    <Instruction key={agent.name} value={prompt} edit={edit} />
+                  </React.Suspense>
+                </>
               ) : (
                 <ItemList
                   agent={agent}
