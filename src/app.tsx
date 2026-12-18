@@ -1,5 +1,5 @@
 import { MarkdownText } from "./markdown-text";
-import { ModelFields } from "./model-fields";
+import { HarnessFields } from "./harness-fields";
 import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
 import { TriggerFields } from "./trigger-fields";
@@ -196,6 +196,7 @@ function WorkspaceView({
     cycle: () => setMood((index) => (index + 1) % moods.length),
   };
   const [query, search] = useState("");
+  const [harness, setHarness] = useState<string>();
   const [model, setModel] = useState<string>();
   const [prompt, edit] = useState("");
   const [draft, compose] = useState("");
@@ -260,7 +261,8 @@ function WorkspaceView({
   const selected = w?.agents.find((a) => a.name === agent);
   const promptChanged = prompt !== (selected?.prompt ?? "");
   const modelChanged = model !== undefined && model !== selected?.model;
-  const dirty = promptChanged || modelChanged;
+  const harnessChanged = harness !== undefined && harness !== selected?.harness;
+  const dirty = promptChanged || modelChanged || harnessChanged;
   const scope = {
     account: w?.account.current ?? "",
     tenant: w?.tenant.current ?? "",
@@ -317,6 +319,7 @@ function WorkspaceView({
     const active = unchanged ? next : undefined;
     select(active?.name ?? "");
     setModel(undefined);
+    setHarness(undefined);
     edit(active?.prompt ?? "");
     if (!keepChat || !active) {
       manage(false);
@@ -428,6 +431,7 @@ function WorkspaceView({
     reset();
     manage(false);
     setModel(undefined);
+    setHarness(undefined);
     select(name);
     edit(w?.agents.find((a) => a.name === name)?.prompt ?? "");
     setSessions([]);
@@ -778,6 +782,11 @@ function WorkspaceView({
               <AgentSettings
                 agent={selected}
                 bot={bot}
+                harnesses={w.harnesses}
+                harness={harness ?? selected.harness}
+                changeHarness={(name) =>
+                  setHarness(name === selected.harness ? undefined : name)
+                }
                 models={w.models}
                 model={model ?? selected.model}
                 changeModel={(name) =>
@@ -795,6 +804,7 @@ function WorkspaceView({
                       op: "update",
                       ...target,
                       prompt: promptChanged ? prompt : undefined,
+                      harness: harnessChanged ? harness : undefined,
                       model: modelChanged ? model : undefined,
                     });
                     await load(agent, true);
@@ -803,6 +813,7 @@ function WorkspaceView({
                 back={() => {
                   if (dirty && !confirm("Discard unsaved settings?")) return;
                   setModel(undefined);
+                  setHarness(undefined);
                   edit(selected.prompt ?? "");
                   manage(false);
                 }}
@@ -1098,11 +1109,7 @@ function WorkspaceView({
                       Instruction
                       <textarea name="prompt" required />
                     </label>
-                    <input
-                      name="harness"
-                      placeholder="Harness (project default)"
-                    />
-                    <ModelFields models={w.models} />
+                    <HarnessFields harnesses={w.harnesses} models={w.models} />
                   </>
                 )}
                 <div className="flex gap-2 justify-end">
@@ -1117,7 +1124,12 @@ function WorkspaceView({
                   >
                     Cancel
                   </Button>
-                  <Button disabled={form === "mcp" && !availableServers.length}>
+                  <Button
+                    disabled={
+                      (form === "mcp" && !availableServers.length) ||
+                      (form === "agent" && !w.harnesses?.length)
+                    }
+                  >
                     {addition ? "Add" : "Create"}
                   </Button>
                 </div>

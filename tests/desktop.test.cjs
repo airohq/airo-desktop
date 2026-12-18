@@ -425,7 +425,11 @@ test(
     await click("New agent");
     await p.locator("dialog input").first().fill("demo");
     await p.locator("dialog textarea").fill("Be helpful");
+    assert.ok(await modal.getByRole("radio", { name: /Codex/ }).isChecked());
+    await modal.getByRole("radio", { name: /Claude Code/ }).check();
     await modal.getByLabel("Provider").selectOption("Anthropic");
+    if (process.env.AIRO_PREVIEW)
+      await modal.screenshot({ path: "/tmp/airo-harness.png", scale: "css" });
     await click("Create");
     await idle();
     await click("Agent settings");
@@ -437,6 +441,9 @@ test(
       .getByRole("combobox", { name: "Model", exact: true });
     assert.equal(await provider.inputValue(), "Anthropic");
     assert.equal(await model.inputValue(), "fast");
+    assert.ok(await p.getByRole("radio", { name: /Claude Code/ }).isChecked());
+    await p.getByRole("radio", { name: /Codex/ }).check();
+    assert.ok(await button("Save").isDisabled());
     await provider.selectOption("OpenAI");
     assert.deepEqual(await model.locator("option").allTextContents(), [
       "gpt-large · large",
@@ -445,6 +452,11 @@ test(
     await model.selectOption("mini");
     await click("Save");
     await idle();
+    assert.equal(
+      JSON.parse(fs.readFileSync(file, "utf8")).harnesses.demo,
+      "codex",
+    );
+    assert.ok(await p.getByRole("radio", { name: /Codex/ }).isChecked());
     assert.equal(
       JSON.parse(fs.readFileSync(file, "utf8")).agents.demo.modelConfig.name,
       "mini",

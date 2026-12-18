@@ -15,8 +15,8 @@ import {
   Zap,
   X,
 } from "lucide-react";
-import { ModelFields } from "./model-fields";
-import type { Agent, Trigger, ModelConfig } from "./api";
+import { HarnessFields } from "./harness-fields";
+import type { Agent, Trigger, Harness, ModelConfig } from "./api";
 import { InteractiveBot } from "./interactive-bot";
 import { Button } from "./ui/button";
 
@@ -249,6 +249,9 @@ export type SettingsUpdate =
 type EditorProps = Identity &
   Controls & {
     failed?: SettingsUpdate["kind"];
+    harnesses: Harness[] | null;
+    harness: string;
+    changeHarness: (name: string) => void;
     models: ModelConfig[] | null;
     model: string;
     changeModel: (name: string) => void;
@@ -260,6 +263,9 @@ type EditorProps = Identity &
 export function AgentSettings({
   agent,
   bot,
+  harnesses,
+  harness,
+  changeHarness,
   models,
   model,
   changeModel,
@@ -275,11 +281,18 @@ export function AgentSettings({
   const controls = { add, remove, pending };
   const [index, select] = useState(0);
   const [expanded, expand] = useState(false);
+  const runtimeChanged = agent.harness !== harness || agent.model !== model;
+  const selected = harnesses?.find((h) => h.name === harness);
+  const needsModel =
+    runtimeChanged &&
+    selected &&
+    (model ? models && !selected.models.includes(model) : !selected.byo);
   const dirty =
-    agent.prompt !== null && (agent.prompt !== prompt || agent.model !== model);
+    agent.prompt !== null && (agent.prompt !== prompt || runtimeChanged);
   const canSave =
     index === 0 &&
     dirty &&
+    !needsModel &&
     (agent.prompt === prompt || !!prompt.trim()) &&
     !pending;
   const current =
@@ -288,7 +301,7 @@ export function AgentSettings({
       : (["instruction", "skill", "mcp", "trigger"] as const)[index];
   const status =
     pending?.kind === "instruction"
-      ? agent.model !== model
+      ? runtimeChanged
         ? "Saving settings"
         : "Saving instruction"
       : "Removing " + (current === "mcp" ? "MCP" : current);
@@ -413,11 +426,22 @@ export function AgentSettings({
                 <>
                   {" "}
                   {!expanded && (
-                    <ModelFields
-                      models={models}
-                      value={model}
-                      change={changeModel}
-                    />
+                    <>
+                      <HarnessFields
+                        harnesses={harnesses}
+                        harness={harness}
+                        changeHarness={changeHarness}
+                        local={agent.local}
+                        models={models}
+                        model={needsModel ? "" : model}
+                        changeModel={changeModel}
+                      />
+                      {needsModel && (
+                        <p className="hint">
+                          Choose a compatible model before saving.
+                        </p>
+                      )}
+                    </>
                   )}{" "}
                   <React.Suspense fallback={null}>
                     <Instruction key={agent.name} value={prompt} edit={edit} />
