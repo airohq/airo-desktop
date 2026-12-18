@@ -127,10 +127,19 @@ else if (kind === "connection" && verb === "list") {
   if (state.chat.length) check.equal(flag("--resume"), "test-session");
   state.chat.push(
     { from: "you", text: flag("--") },
-    { from: "agent", text: "Answer " + flag("--") },
+    { from: "agent", text: "**Answer** " + flag("--") },
   );
   console.error("airo chat -a demo -r test-session");
-  console.log(state.chat.at(-1).text);
+  if (flag("--") === "first") {
+    const pause = () =>
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
+    pause();
+    console.error("Used search private query");
+    pause();
+    process.stdout.write("**Answer** ");
+    pause();
+    console.log("first");
+  } else console.log(state.chat.at(-1).text);
 } else if (kind === "session" && verb === "list")
   print(
     state.chat.length

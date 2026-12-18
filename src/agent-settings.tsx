@@ -19,29 +19,7 @@ import type { Agent, Trigger } from "./api";
 import { InteractiveBot } from "./interactive-bot";
 import { Button } from "./ui/button";
 
-import Markdown from "react-markdown";
-import gfm from "remark-gfm";
-
-export function MarkdownText({ text }: { text: string }) {
-  return (
-    <div className="markdown">
-      <Markdown
-        remarkPlugins={[gfm]}
-        skipHtml
-        components={{
-          img: ({ alt }) => <span>{alt}</span>,
-          a: ({ children, href }) => (
-            <span className="md-link" title={href}>
-              {children}
-            </span>
-          ),
-        }}
-      >
-        {text}
-      </Markdown>
-    </div>
-  );
-}
+import { MarkdownText } from "./markdown-text";
 
 const Instruction = React.lazy(async () => ({
   default: (await import("./instruction.js")).Instruction,

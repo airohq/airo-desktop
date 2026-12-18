@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type {
   Action,
   Agent,
+  ChatEvent,
   Choice,
   Trigger,
   TriggerConnection,
@@ -86,7 +87,12 @@ function parseAgent(a: Resource, triggers: Trigger[] | null): Agent {
   };
 }
 
-function command(args: string[], signal: AbortSignal, input = "") {
+function command(
+  args: string[],
+  signal: AbortSignal,
+  input = "",
+  onChat?: (event: ChatEvent) => void,
+) {
   return new Promise<{ out: string; err: string; ok: boolean }>(
     (resolve, reject) => {
       const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
@@ -97,8 +103,25 @@ function command(args: string[], signal: AbortSignal, input = "") {
       const child = spawn("airo", args, { env, signal, windowsHide: true });
       let out = "",
         err = "";
-      child.stdout.setEncoding("utf8").on("data", (s) => (out += s));
-      child.stderr.setEncoding("utf8").on("data", (s) => (err += s));
+      child.stdout.setEncoding("utf8").on("data", (s: string) => {
+        out += s;
+        onChat?.({ delta: s });
+      });
+      // Plain airo chat writes tool summaries alongside diagnostics on stderr.
+      // Only expose the tool name, never arguments or shell commands.
+      let lineStart = 0;
+      child.stderr.setEncoding("utf8").on("data", (s: string) => {
+        err += s;
+        if (!onChat) return;
+        for (let end; (end = err.indexOf("\n", lineStart)) !== -1;) {
+          const line = err.slice(lineStart, end);
+          lineStart = end + 1;
+          const tool = /^Used (a tool|[\w.:-]+)(?:\s|$)/.exec(line);
+          if (tool) onChat({ activity: "Using " + tool[1] + "…" });
+          else if (line.startsWith("Ran "))
+            onChat({ activity: "Running a command…" });
+        }
+      });
       child.stdin.on("error", (e) => {
         if ((e as NodeJS.ErrnoException).code !== "EPIPE") reject(e);
       });
@@ -119,7 +142,11 @@ function name(value: string) {
     throw Error("Invalid name");
   return value;
 }
-export async function execute(a: Action, signal: AbortSignal) {
+export async function execute(
+  a: Action,
+  signal: AbortSignal,
+  onChat?: (event: ChatEvent) => void,
+) {
   async function run(args: string[], input?: string) {
     const { ok, out, err } = await command(args, signal, input);
     if (!ok) throw Error(err.trim() || out.trim() || "Airo command failed");
@@ -333,6 +360,8 @@ export async function execute(a: Action, signal: AbortSignal) {
           a.text,
         ],
         signal,
+        "",
+        onChat,
       );
       return {
         output: out,

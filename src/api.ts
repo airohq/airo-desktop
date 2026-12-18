@@ -83,7 +83,9 @@ export type Result<T extends Action> = T extends { op: "accounts" }
             : T extends { op: "agents" }
               ? Agent[]
               : void;
+export type ChatEvent = { delta: string } | { activity: string };
 export interface API {
+  onChat(listener: (event: ChatEvent) => void): () => void;
   update(command: UpdateCommand): Promise<UpdateState | null>;
   onUpdate(listener: (state: UpdateState | "show") => void): () => void;
   request<T extends Action>(action: T): Promise<Result<T>>;
