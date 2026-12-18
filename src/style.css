@@ -107,14 +107,14 @@ select {
   text-overflow: ellipsis;
 }
 @media (forced-colors: none) {
-  dialog select {
+  label > select {
     appearance: none;
     padding-right: 34px;
   }
-  dialog label:has(> select) {
+  label:has(> select) {
     position: relative;
   }
-  dialog label:has(> select)::after {
+  label:has(> select)::after {
     content: "";
     position: absolute;
     right: 14px;
@@ -719,6 +719,9 @@ dialog textarea {
   resize: none;
   line-height: 1.6;
 }
+dialog textarea[name="prompt"] {
+  min-height: clamp(72px, 100vh - 525px, 155px);
+}
 .tools {
   flex: none;
   gap: 12px;
@@ -1160,6 +1163,68 @@ dialog .error {
 .edit-warning {
   font-size: 13px;
   color: var(--muted);
+}
+.harness-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr));
+  gap: 10px;
+  padding: 0;
+  min-width: 0;
+  font-size: 13px;
+}
+.harness-fields legend {
+  margin-bottom: 6px;
+}
+.harness-fields label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--side);
+  color: var(--muted);
+  cursor: pointer;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.harness-fields input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.harness-fields strong {
+  margin-top: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.harness-fields code {
+  font-size: 12px;
+}
+.harness-fields label:hover {
+  background: var(--over);
+}
+.harness-fields label:has(:checked) {
+  border-color: var(--violet);
+  box-shadow: inset 0 0 0 1px var(--violet);
+  background: var(--tint);
+}
+.harness-fields label:has(:checked) svg {
+  color: var(--violet);
+}
+.harness-fields label:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .harness-fields label:has(:checked) {
+    border: 2px solid Highlight;
+  }
 }
 .model-fields {
   display: grid;
