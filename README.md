@@ -108,4 +108,4 @@ Open **Account and tenant** → **Tenant settings…** → **Connections**. Choo
 
 ### Project MCP servers
 
-Open **Tenant settings…** → **MCP servers**. Servers belong to the current project. To manage a different project, switch projects in the sidebar first. Select a tenant connection and enter comma-separated tool and resource names. Blank lists allow all tools or all resources. Refresh to see whether agents and people can use the server. Adding a server to an agent is a separate step in agent settings.
+Choose **MCP servers** next to **Agents** in the project sidebar. Click **+** to create a server or select an existing server to edit or delete it. Servers belong to the current project. To manage a different project, switch projects in the sidebar first. Select a tenant connection and enter comma-separated tool and resource names. Blank lists allow all tools or all resources. Reopen the server to check availability for agents and people. Adding a server to an agent is a separate step in agent settings.

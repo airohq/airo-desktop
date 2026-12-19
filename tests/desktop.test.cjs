@@ -149,26 +149,43 @@ test(
     await click("Delete connection");
     await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
     assert.equal(await button("Delete acme-support").count(), 0);
+    assert.equal(await settingsDialog.getByText("MCP servers").count(), 0);
+    await click("Close tenant settings");
     await click("MCP servers");
-    await settingsDialog.getByText(/Project · acme-development/).waitFor();
-    await click("Add MCP server");
-    await settingsDialog.getByLabel("Server name").fill("issues");
-    await settingsDialog
+    await click("New MCP server");
+    const serverDialog = p.getByRole("dialog", {
+      name: "MCP server",
+      exact: true,
+    });
+    await serverDialog.getByText(/Project · acme-development/).waitFor();
+    await serverDialog.getByLabel("Server name").fill("issues");
+    await serverDialog
       .getByRole("combobox", { name: "Connection" })
       .selectOption("acme-ci");
-    await settingsDialog.getByLabel("Allowed tools").fill("list, read, list");
-    await settingsDialog.getByLabel("Allowed resources").fill("team/repo");
+    await serverDialog.getByLabel("Allowed tools").fill("list, read, list");
+    await serverDialog.getByLabel("Allowed resources").fill("team/repo");
     await click("Create MCP server");
-    await settingsDialog.getByText("Tools · list, read").waitFor();
-    await click("Edit");
-    await settingsDialog.getByLabel("Allowed tools").fill("read");
+    await click("Search MCP servers");
+    await p.getByPlaceholder("Search MCP servers").fill("issu");
+    assert.equal(await p.locator(".row").count(), 1);
+    await click("issues");
+    assert.equal(
+      await serverDialog.getByLabel("Allowed tools").inputValue(),
+      "list, read",
+    );
+    await serverDialog.getByLabel("Allowed tools").fill("read");
     await click("Save changes");
-    await settingsDialog.getByText("Tools · read", { exact: true }).waitFor();
-    await click("Delete issues");
+    await click("issues");
+    assert.equal(
+      await serverDialog.getByLabel("Allowed tools").inputValue(),
+      "read",
+    );
+    p.once("dialog", (d) => d.accept());
     await click("Delete MCP server");
-    await settingsDialog.getByText("github", { exact: true }).waitFor();
-    assert.equal(await button("Delete issues").count(), 0);
-    await click("Close tenant settings");
+    await serverDialog.waitFor({ state: "detached" });
+    await button("github").waitFor();
+    assert.equal(await button("issues").count(), 0);
+    await click("Agents");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
     fixture.unselect();
@@ -318,6 +335,15 @@ test(
     );
     await click("Toggle agent details");
     await p.getByPlaceholder("Message assistant").fill("draft");
+    await click("MCP servers");
+    await click("github");
+    await serverDialog.waitFor();
+    await p.keyboard.press("Escape");
+    await click("Agents");
+    assert.equal(
+      await p.getByPlaceholder("Message assistant").inputValue(),
+      "draft",
+    );
     await click("Agent settings");
     await tab("Routines");
     await triggers.getByRole("heading", { name: /^Triggers/ }).waitFor();

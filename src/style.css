@@ -1439,3 +1439,24 @@ dialog.tenant-settings {
   height: min(660px, 90vh);
   overflow-wrap: anywhere;
 }
+
+.project-resources {
+  display: flex;
+  background: var(--over);
+  margin: 0 14px 12px;
+  padding: 3px;
+  border-radius: 10px;
+}
+.project-resources button {
+  flex: 1;
+  padding: 5px 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 8px;
+}
+.project-resources button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #10182814;
+}

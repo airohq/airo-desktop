@@ -99,7 +99,6 @@ export function UserInitials({ account }: { account: string }) {
 export function ProfileMenu(
   props: Props & {
     leave: () => void;
-    onServers: (names: string[]) => void;
     blocked: boolean;
     discard: () => boolean;
   },
@@ -166,11 +165,9 @@ export function ProfileMenu(
       </div>
       {settingsOpen && (
         <TenantSettings
-          onServers={props.onServers}
           scope={{
             account,
             tenant,
-            project: props.data?.project.current ?? "",
           }}
           onClose={() => showTenantSettings(false)}
         />
