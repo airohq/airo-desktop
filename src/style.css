@@ -1454,74 +1454,103 @@ dialog.resource-dialog.compact {
   width: 580px;
   height: min(580px, 90vh);
 }
-
-.tool-picker {
+dialog.resource-dialog.compact:has(.mcp-fields) {
+  width: 890px;
+  height: min(700px, 94vh);
+}
+.mcp-fields {
   display: grid;
-  gap: 6px;
-  min-width: 0;
+  height: min(550px, calc(94vh - 150px));
+  min-height: 380px;
+  grid-template-columns: 32% minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 24px;
   font-size: 13px;
 }
-.tool-picker strong {
-  font-weight: 550;
+.mcp-details,
+.tool-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
-.tool-picker .tool-option,
-.tool-search {
+.mcp-details {
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  padding-right: 24px;
+}
+.mcp-details label {
+  margin-top: 6px;
+}
+.mcp-details input:read-only {
+  background: var(--side);
+}
+.tool-policy {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--over);
+}
+.tool-policy label {
+  position: relative;
+  flex: 1;
+  padding: 6px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.tool-policy label:has(:checked) {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 3px #0002;
+}
+.tool-policy label:has(:focus-visible) {
+  outline: 2px solid var(--violet);
+}
+.tool-policy input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.tool-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.tool-table label,
+.tool-search,
+.tool-bulk {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
 }
-.tool-option + .tool-option {
-  border-top: 1px solid var(--line);
-}
-.tool-option {
-  cursor: pointer;
-}
-.tool-option:hover {
-  background: var(--over);
-}
-.tool-option span {
+.tool-table label {
   flex: 1;
-  min-width: 0;
-}
-.tool-option small {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-.tool-option input[role="switch"] {
-  appearance: none;
-  flex: none;
-  width: 32px;
-  height: 19px;
-  padding: 2px;
-  border: none;
-  border-radius: 12px;
-  background: light-dark(#afb5bf, #565963);
+  padding: 9px 13px;
+  font-weight: 500;
   cursor: pointer;
 }
-.tool-option input:checked {
-  background: var(--violet);
-}
-.tool-option input::before {
-  content: "";
-  display: block;
+.tool-table input[type="checkbox"] {
+  flex: none;
   width: 15px;
   height: 15px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 3px #0002;
-}
-.tool-option input:checked::before {
-  transform: translateX(13px);
+  padding: 0;
+  accent-color: var(--violet);
+  cursor: pointer;
 }
 .tool-search {
-  border-block: 1px solid var(--line);
+  padding: 0 13px;
+  min-height: 40px;
   color: var(--muted);
+  border-bottom: 1px solid var(--line);
 }
 .tool-search input {
   border: none;
@@ -1530,8 +1559,40 @@ dialog.resource-dialog.compact {
   outline: none;
 }
 .tool-search:focus-within {
-  box-shadow: inset 0 0 0 1px var(--violet);
+  box-shadow: inset 0 0 0 2px var(--tint);
 }
-dialog.resource-dialog.compact:has(.tool-picker) {
-  height: min(760px, 92vh);
+.tool-rows {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tool-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.tool-rows li > div:hover {
+  background: var(--side);
+}
+.tool-rows button {
+  color: var(--muted);
+  margin-right: 7px;
+}
+.tool-description {
+  padding: 0 16px 12px 38px;
+  color: var(--muted);
+  user-select: text;
+}
+.tool-description code {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+.tool-bulk {
+  background: var(--side);
+  border-top: 1px solid var(--line);
+  padding-right: 13px;
+}
+.tool-bulk span {
+  color: var(--muted);
+  font-size: 12px;
 }

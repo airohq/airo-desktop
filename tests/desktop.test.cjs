@@ -183,28 +183,57 @@ test(
       .getByRole("combobox", { name: "Connection" })
       .selectOption("acme-ci");
     const tool = (name) =>
-      serverDialog.getByRole("switch", { name, exact: true });
-    const allTools = tool("Allow all current and future tools");
+      serverDialog.getByRole("checkbox", { name, exact: true });
+    const allTools = serverDialog.getByRole("radio", { name: "Allow all" });
+    const selectedTools = serverDialog.getByRole("radio", {
+      name: "Allow selected",
+    });
     const searchTools = serverDialog.getByRole("searchbox", {
       name: "Search tools",
     });
+    assert.ok(await selectedTools.isChecked());
     await click("Create MCP server");
     assert.match(
       await searchTools.evaluate((el) => el.validationMessage),
-      /Enable at least/,
+      /Select at least/,
     );
+    const selectedBounds = await serverDialog.boundingBox();
     await allTools.check();
-    assert.equal(await searchTools.evaluate((el) => el.validationMessage), "");
-    assert.ok(await tool("write").isChecked());
-    await tool("write").uncheck();
-    if (process.env.AIRO_PREVIEW)
+    assert.equal(await searchTools.count(), 0);
+    assert.deepEqual(await serverDialog.boundingBox(), selectedBounds);
+    await selectedTools.check();
+    await tool("Select all").check();
+    await serverDialog.getByText("44 of 44 selected").waitFor();
+    assert.ok(await selectedTools.isChecked());
+    await click("Details for add_issue_comment");
+    await serverDialog
+      .getByText("Add a comment to an issue or pull request in a repository.")
+      .waitFor();
+    if (process.env.AIRO_PREVIEW) {
+      await p.emulateMedia({ colorScheme: "dark" });
       await serverDialog.screenshot({
         path: "/tmp/airo-mcp-tools.png",
         scale: "css",
       });
-    assert.equal(await allTools.isChecked(), false);
+      await allTools.check();
+      await serverDialog.screenshot({
+        path: "/tmp/airo-mcp-all.png",
+        scale: "css",
+      });
+      await selectedTools.check();
+      await p.emulateMedia({ colorScheme: "light" });
+    }
+    await tool("Deselect all").uncheck();
+    await tool("list").check();
     await searchTools.fill("Read an issue");
     assert.equal(await tool("list").count(), 0);
+    await tool("Select matches (1)").check();
+    assert.ok(await tool("read").isChecked());
+    await tool("Deselect matches (1)").uncheck();
+    await serverDialog.getByText("1 of 44 selected").waitFor();
+    await tool("read").check();
+    await allTools.check();
+    await selectedTools.check();
     assert.ok(await tool("read").isChecked());
     await serverDialog.getByLabel("Allowed resources").fill("team/repo");
     await click("Create MCP server");

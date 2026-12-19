@@ -122,12 +122,14 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
       }}
     >
       <fieldset disabled={!!busy}>
-        <ListHeading
-          title={title}
-          description={description}
-          disabled={!data || !!reason}
-          add={edit ? undefined : () => navigate({ kind: "create" })}
-        />
+        {(!edit || title || edit.kind === "delete") && (
+          <ListHeading
+            title={title}
+            description={description}
+            disabled={!data || !!reason}
+            add={edit ? undefined : () => navigate({ kind: "create" })}
+          />
+        )}
         {edit && options ? (
           <>
             {edit.kind === "delete" ? (
