@@ -1,5 +1,5 @@
 import { DialogHeader, Field, FormActions } from "./ui/dialog";
-import { McpDialog } from "./mcps";
+import { McpPage } from "./mcps";
 import { MarkdownText } from "./markdown-text";
 import { ModelFields } from "./model-fields";
 import { Updates } from "./updates";
@@ -28,7 +28,7 @@ import {
   LoaderCircle,
   Plus,
   Search,
-  Server,
+  Plug,
   X,
 } from "lucide-react";
 import { Button } from "./ui/button";
@@ -215,7 +215,16 @@ function WorkspaceView({
     mood,
     cycle: () => setMood((index) => (index + 1) % moods.length),
   };
-  const [serversOpen, showServers] = useState(false);
+  const [mcpOpen, showMcp] = useState(false);
+  const [mcpDirty, setMcpDirty] = useState(false);
+  function canLeaveMcp() {
+    return !mcpDirty || confirm("Discard unsaved MCP changes?");
+  }
+  function closeMcp() {
+    showMcp(false);
+    setMcpDirty(false);
+    warn("");
+  }
   const [query, search] = useState("");
   const [model, setModel] = useState<string>();
   const [prompt, edit] = useState("");
@@ -289,7 +298,10 @@ function WorkspaceView({
   };
   const target = { scope, agent };
   function discard() {
-    return !(dirty || draft) || confirm("Discard unsaved edits and drafts?");
+    return (
+      !(dirty || draft || mcpDirty) ||
+      confirm("Discard unsaved edits and drafts?")
+    );
   }
   function openSession(next: string) {
     if (next && next === id) return;
@@ -344,6 +356,7 @@ function WorkspaceView({
       reset();
       setSessions([]);
     }
+    if (!unchanged || !keepChat) closeMcp();
     if (!unchanged) {
       search("");
       find(false);
@@ -366,7 +379,7 @@ function WorkspaceView({
 
   useEffect(() => {
     bottom.current?.scrollIntoView();
-  }, [messages]);
+  }, [messages, mcpOpen]);
   useEffect(() => {
     if (replying && followReply.current) bottom.current?.scrollIntoView();
   }, [replying, stream]);
@@ -426,6 +439,7 @@ function WorkspaceView({
   }, [form, scope.account, scope.tenant, scope.project]);
 
   function pullToRefresh(e: React.WheelEvent<HTMLDivElement>) {
+    if (mcpOpen) return;
     const gesture = wheel.current;
     const now = performance.now();
     const atTop = e.currentTarget.scrollTop <= 0 && e.deltaY < 0;
@@ -454,7 +468,12 @@ function WorkspaceView({
     }
   }
   function choose(name: string) {
+    if (mcpOpen && name === agent) {
+      if (canLeaveMcp()) closeMcp();
+      return;
+    }
     if (!discard()) return;
+    closeMcp();
     reset();
     manage(false);
     setModel(undefined);
@@ -576,21 +595,18 @@ function WorkspaceView({
     const get = (k: string) => String(fields.get(k) ?? "").trim();
     const name = get("name");
     if (form === "skill" || form === "mcp") {
-      void run(
-        form === "skill" ? "Adding skill" : "Adding MCP server",
-        async () => {
-          await request({
-            op: "tool",
-            ...target,
-            kind: form,
-            value: name,
-            add: true,
-          });
-          dialog.current?.close();
-          setForm(undefined);
-          await refreshAgents();
-        },
-      );
+      void run(form === "skill" ? "Adding skill" : "Adding MCP", async () => {
+        await request({
+          op: "tool",
+          ...target,
+          kind: form,
+          value: name,
+          add: true,
+        });
+        dialog.current?.close();
+        setForm(undefined);
+        await refreshAgents();
+      });
       return;
     }
     void run("Creating " + form, async () => {
@@ -732,9 +748,6 @@ function WorkspaceView({
                 }
               }}
             />
-            <span className="agent-count" title="Agents">
-              {filtered.length}
-            </span>
           </div>
           {finding && (
             <label className="search">
@@ -768,12 +781,28 @@ function WorkspaceView({
                   Pull to refresh
                 </div>
               )}
+              <button
+                className="mcp-nav"
+                aria-current={mcpOpen ? "page" : undefined}
+                disabled={!scope.project || !!busy}
+                onClick={() => {
+                  if (!mcpOpen) {
+                    warn("");
+                    showMcp(true);
+                  }
+                }}
+              >
+                <Plug size={18} /> MCP
+              </button>
+              <h3 className="agent-heading">
+                Agents <span className="agent-count">{filtered.length}</span>
+              </h3>
               {filtered.map((a) => (
                 <button
                   key={a.name}
                   title={a.name}
                   className="row"
-                  aria-pressed={agent === a.name}
+                  aria-pressed={!mcpOpen && agent === a.name}
                   onClick={() => choose(a.name)}
                 >
                   <span className="portrait">
@@ -781,7 +810,7 @@ function WorkspaceView({
                       mood={
                         !a.ready
                           ? "sleepy"
-                          : agent === a.name
+                          : !mcpOpen && agent === a.name
                             ? "active"
                             : "calm"
                       }
@@ -804,18 +833,8 @@ function WorkspaceView({
               )}
             </div>
           </div>
-          <Button
-            className="mx-3 mb-2 justify-start"
-            variant="ghost"
-            aria-haspopup="dialog"
-            disabled={!scope.project || !!busy}
-            onClick={() => showServers(true)}
-          >
-            <Server className="text-(--muted)" />
-            MCP servers
-          </Button>
           <ProfileMenu
-            blocked={!!busy || !!form || serversOpen}
+            blocked={!!busy || !!form || mcpDirty}
             discard={discard}
             key={scope.account}
             {...navigation}
@@ -824,7 +843,16 @@ function WorkspaceView({
             }}
           />
         </aside>
-        {selected ? (
+        {mcpOpen ? (
+          <McpPage
+            scope={scope}
+            onBack={closeMcp}
+            canLeave={canLeaveMcp}
+            setDirty={setMcpDirty}
+            run={run}
+            onServers={(servers) => setW((prev) => ({ ...prev, servers }))}
+          />
+        ) : selected ? (
           <>
             {managing && (
               <AgentSettings
@@ -1068,13 +1096,6 @@ function WorkspaceView({
           </section>
         )}
       </main>
-      {serversOpen && (
-        <McpDialog
-          scope={scope}
-          onClose={() => showServers(false)}
-          onServers={(servers) => setW((prev) => ({ ...prev, servers }))}
-        />
-      )}
       <dialog
         className="workspace-dialog"
         aria-label={form ? formTitle : undefined}
@@ -1115,7 +1136,7 @@ function WorkspaceView({
                   </label>
                 ) : form === "mcp" ? (
                   <label>
-                    MCP server
+                    MCP
                     <select
                       name="name"
                       required
@@ -1124,9 +1145,9 @@ function WorkspaceView({
                     >
                       <option disabled value="">
                         {availableServers.length
-                          ? "Choose an MCP server"
+                          ? "Choose an MCP"
                           : w.servers.length
-                            ? "All servers connected"
+                            ? "All MCPs connected"
                             : "No project MCPs"}
                       </option>
                       {availableServers.map((server) => (

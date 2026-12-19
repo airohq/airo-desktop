@@ -176,20 +176,18 @@ test(
     await click("Delete");
     await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
     await button("Delete acme-support").waitFor({ state: "detached" });
-    assert.equal(await settingsDialog.getByText("MCP servers").count(), 0);
+    assert.equal(await settingsDialog.getByText("MCP").count(), 0);
     await click("Close Tenant settings");
-    const serverDialog = p.getByRole("dialog", { name: /MCP servers?$/ });
-    await click("MCP servers");
-    await serverDialog
-      .locator(".dialog-header")
+    const mcpPage = p.getByRole("region", { name: "MCP", exact: true });
+    await click("MCP");
+    await mcpPage
+      .locator("header")
       .getByText("acme-development", { exact: true })
       .waitFor();
     await click("Add");
-    await serverDialog
-      .getByRole("heading", { name: "New MCP server" })
-      .waitFor();
-    assert.equal(await serverDialog.getByText("Server details").count(), 0);
-    const allowedResources = serverDialog.getByRole("textbox", {
+    await mcpPage.getByRole("heading", { name: "New MCP" }).waitFor();
+    assert.equal(await mcpPage.getByText("Server details").count(), 0);
+    const allowedResources = mcpPage.getByRole("textbox", {
       name: "Allowed resources",
       exact: true,
     });
@@ -201,17 +199,16 @@ test(
       ),
       /Separate names with commas/,
     );
-    await serverDialog.getByLabel("Server name").fill("issues");
-    await serverDialog
+    await mcpPage.getByLabel("MCP name").fill("issues");
+    await mcpPage
       .getByRole("combobox", { name: "Connection" })
       .selectOption("acme-ci");
-    const tool = (name) =>
-      serverDialog.getByRole("checkbox", { name, exact: true });
-    const allTools = serverDialog.getByRole("radio", { name: "Allow all" });
-    const selectedTools = serverDialog.getByRole("radio", {
+    const tool = (name) => mcpPage.getByRole("checkbox", { name, exact: true });
+    const allTools = mcpPage.getByRole("radio", { name: "Allow all" });
+    const selectedTools = mcpPage.getByRole("radio", {
       name: "Allow selected",
     });
-    const searchTools = serverDialog.getByRole("searchbox", {
+    const searchTools = mcpPage.getByRole("searchbox", {
       name: "Search tools",
     });
     assert.ok(await selectedTools.isChecked());
@@ -220,26 +217,26 @@ test(
       await searchTools.evaluate((el) => el.validationMessage),
       /Select at least/,
     );
-    const selectedBounds = await serverDialog.boundingBox();
+    const selectedBounds = await mcpPage.boundingBox();
     await allTools.check();
     assert.equal(await searchTools.count(), 0);
-    assert.deepEqual(await serverDialog.boundingBox(), selectedBounds);
+    assert.deepEqual(await mcpPage.boundingBox(), selectedBounds);
     await selectedTools.check();
     await tool("Select all").check();
-    await serverDialog.getByText("44 of 44 selected").waitFor();
+    await mcpPage.getByText("44 of 44 selected").waitFor();
     assert.ok(await selectedTools.isChecked());
     await click("Details for add_issue_comment");
-    await serverDialog
+    await mcpPage
       .getByText("Add a comment to an issue or pull request in a repository.")
       .waitFor();
     if (process.env.AIRO_PREVIEW) {
       await p.emulateMedia({ colorScheme: "dark" });
-      await serverDialog.screenshot({
+      await mcpPage.screenshot({
         path: "/tmp/airo-mcp-tools.png",
         scale: "css",
       });
       await allTools.check();
-      await serverDialog.screenshot({
+      await mcpPage.screenshot({
         path: "/tmp/airo-mcp-all.png",
         scale: "css",
       });
@@ -253,23 +250,35 @@ test(
     await tool("Select matches (1)").check();
     assert.ok(await tool("read").isChecked());
     await tool("Deselect matches (1)").uncheck();
-    await serverDialog.getByText("1 of 44 selected").waitFor();
+    await mcpPage.getByText("1 of 44 selected").waitFor();
     await tool("read").check();
     await allTools.check();
     await selectedTools.check();
     assert.ok(await tool("read").isChecked());
-    await serverDialog.getByLabel("Allowed resources").fill("team/repo");
+    await mcpPage.getByLabel("Allowed resources").fill("team/repo");
     await click("Create");
-    await serverDialog.getByText("Tools · list, read").waitFor();
+    await mcpPage.getByText("2 tools").waitFor();
     fixture.update(
       "/apis/mcp.airohq.dev/v1alpha1/namespaces/acme-development/mcps",
       (state) => {
-        state.mcp.status = { callers: { agents: true, people: false } };
+        state.mcp.status = {
+          conditions: [{ type: "Ready", status: "True" }],
+          callers: { agents: true, people: false },
+        };
       },
     );
-    await serverDialog.getByText("Available to · Agents").waitFor();
+    await mcpPage.getByText("Agents", { exact: true }).waitFor();
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({ path: "/tmp/airo-mcp-page.png", scale: "css" });
+    const searchMcp = mcpPage.getByRole("searchbox");
+    await searchMcp.fill("issues");
+    assert.equal(await mcpPage.getByRole("row").count(), 2);
+    await searchMcp.fill("missing");
+    await mcpPage.getByText("No matches").waitFor();
+    await searchMcp.clear();
     assert.equal(
-      await serverDialog.getByRole("button", { name: "Refresh" }).count(),
+      await mcpPage.getByRole("button", { name: "Refresh" }).count(),
       0,
     );
     await click("Edit");
@@ -280,17 +289,20 @@ test(
     await searchTools.fill("custom_action");
     await click("Add by name");
     assert.ok(await tool("custom_action").isChecked());
+    p.once("dialog", (d) => d.dismiss());
+    await click("Back to MCP");
+    assert.ok(await tool("custom_action").isChecked());
     await tool("custom_action").uncheck();
     await click("Save");
-    await serverDialog.getByText("Tools · read", { exact: true }).waitFor();
+    await mcpPage.getByText("1 tool", { exact: true }).waitFor();
     await click("Delete issues");
     await click("Delete");
-    await serverDialog.getByText("github", { exact: true }).waitFor();
+    await mcpPage.getByText("github", { exact: true }).waitFor();
     await button("Delete issues").waitFor({ state: "detached" });
     await click("Edit");
     assert.ok(await allTools.isChecked());
     await click("Cancel");
-    await click("Close MCP servers");
+    await click("Back to workspace");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
     fixture.unselect();
@@ -397,8 +409,16 @@ test(
         );
     const initial = await layout();
     const list = p.locator("aside .list");
-    const launchServers = button("MCP servers");
-    const position = await launchServers.boundingBox();
+    const launchMcp = button("MCP");
+    const position = await launchMcp.boundingBox();
+    const heading = await list
+      .getByRole("heading", { name: /^Agents/ })
+      .boundingBox();
+    assert.ok(
+      position.y + position.height <= heading.y &&
+        heading.y + heading.height <=
+          (await list.locator(".row").first().boundingBox()).y,
+    );
     assert.ok(
       position.y + position.height <=
         (await button("Account and tenant").boundingBox()).y,
@@ -431,7 +451,7 @@ test(
       el.scrollTop = 200;
     });
     await checkFades("56px", "56px");
-    assert.deepEqual(await launchServers.boundingBox(), position);
+    assert.ok((await launchMcp.boundingBox()).y < position.y);
     await list.evaluate(
       (el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 8),
     );
@@ -485,10 +505,21 @@ test(
     );
     await click("Toggle agent details");
     await p.getByPlaceholder("Message assistant").fill("draft");
-    await click("MCP servers");
-    await serverDialog.getByText("github", { exact: true }).waitFor();
+    await click("MCP");
+    await mcpPage.getByText("github", { exact: true }).waitFor();
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({ path: "/tmp/airo-mcp-small.png", scale: "css" });
+    await click("Edit");
+    await selectedTools.check();
+    await p.waitForFunction(() => {
+      const body = document.querySelector(".mcp-body");
+      return body.scrollHeight <= body.clientHeight;
+    });
+    p.once("dialog", (d) => d.accept());
     await p.keyboard.press("Escape");
-    await serverDialog.waitFor({ state: "detached" });
+    await mcpPage.getByText("github", { exact: true }).waitFor();
+    await p.keyboard.press("Escape");
+    await mcpPage.waitFor({ state: "detached" });
     assert.equal(
       await p.getByPlaceholder("Message assistant").inputValue(),
       "draft",
@@ -763,7 +794,7 @@ test(
     await click("Add");
     await modal.getByRole("combobox").selectOption("github");
     await submitAdd.click();
-    await modal.getByText("Adding MCP server").waitFor();
+    await modal.getByText("Adding MCP").waitFor();
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-saving.png", scale: "css" });
     await idle();

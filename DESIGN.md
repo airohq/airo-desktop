@@ -16,14 +16,14 @@ Prefer Kubernetes-native APIs, standard A2A and established protocols. Keep Airo
 
 ### Actions
 
-Use the shortest verb that makes the outcome clear in context. A dialog titled **New MCP server** already identifies the object, so the primary button says **Create**. Keep the object in a standalone command such as **New project** or **Rotate key** when the verb alone would be ambiguous. This follows [Apple’s guidance on succinct action labels](https://developer.apple.com/design/human-interface-guidelines/alerts).
+Use the shortest verb that makes the outcome clear in context. A form titled **New MCP** already identifies the object, so the primary button says **Create**. Keep the object in a standalone command such as **New project** or **Rotate key** when the verb alone would be ambiguous. This follows [Apple’s guidance on succinct action labels](https://developer.apple.com/design/human-interface-guidelines/alerts).
 
 | Situation | Example | Button |
 | --- | --- | --- |
 | Open a list’s entry form | Connections | + Add |
-| Create a resource | New agent, project, provider, connection, MCP server or trigger | Create |
-| Attach an item to an agent | Add skill or Add MCP server | Add |
-| Apply edits | Edit MCP server or Set API key | Save |
+| Create a resource | New agent, project, provider, connection, MCP or trigger | Create |
+| Attach an item to an agent | Add skill or Add MCP | Add |
+| Apply edits | Edit MCP or Set API key | Save |
 | Confirm removal of a resource | Delete a named connection | Delete |
 | Leave a form without applying changes | Any unsaved form | Cancel |
 
@@ -36,8 +36,8 @@ Place the task title on the left. Show the scope immediately before the close bu
 | Task | Header context |
 | --- | --- |
 | Tenant settings, model providers, connections, new project | Tenant · acme |
-| MCP servers, new agent | Folder icon and acme-development |
-| Add a skill or MCP server to an agent, create a trigger | Folder icon and project name on the right, target agent below the title |
+| MCP page, new agent | Folder icon and acme-development |
+| Add a skill or MCP to an agent, create a trigger | Folder icon and project name on the right, target agent below the title |
 | Software updates | No tenant or project |
 
 Use the scope of the operation. Creating a project belongs to the tenant even when another project is open. Avoid repeating scope in the form or adding a generic heading like **Server details** above self-explanatory fields.
@@ -50,6 +50,10 @@ For example, the **Allowed resources** field can show `owner/repository` as a pl
 
 ### Lists and implementation
 
-Use bordered lists with row dividers and a top-right **+ Add** action. Keep project MCP servers accessible above the account in the sidebar. Use Kubernetes watches for live data, preserve in-progress edits and keep the agent list independently scrollable.
+Use bordered lists with row dividers and a top-right **+ Add** action. Use Kubernetes watches for live data and preserve in-progress edits.
 
-Use `DialogHeader`, `FormActions` and `Field` from [src/ui/dialog.tsx](src/ui/dialog.tsx). Use [ResourceDialog](src/resource-dialog.tsx) for resource management. Check light and dark appearances, long names, the minimum window size, keyboard navigation and Escape.
+Place **MCP** first in the scrollable sidebar, followed by a small **Agents** heading and the agent list. Keep the project switcher and account fixed. Highlight the current destination.
+
+Use the full workspace for MCP browsing, creation, editing and deletion. Keep the folder icon and project name in the upper right. Show connection, status, audience and access summaries in the list. Keep detailed tool selection in the editor.
+
+Use `DialogHeader`, `FormActions` and `Field` from [src/ui/dialog.tsx](src/ui/dialog.tsx). Use [ResourceDialog](src/resource-dialog.tsx) for tenant resource dialogs. Check light and dark appearances, long names, the minimum window size, keyboard navigation and Escape.

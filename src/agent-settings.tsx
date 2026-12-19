@@ -79,7 +79,7 @@ function TriggerDetails({ t }: { t: Trigger }) {
 
 export const additions = {
   skill: { label: "Add skill", Icon: BookOpen },
-  mcp: { label: "Add MCP server", Icon: Plug },
+  mcp: { label: "Add MCP", Icon: Plug },
   trigger: { label: "New trigger", Icon: Zap },
 };
 export type ItemKind = keyof typeof additions;
@@ -104,9 +104,9 @@ function ItemList({
   const { title, items, empty } = {
     skill: { title: "Skills", items: agent.skills, empty: "No skills added" },
     mcp: {
-      title: "MCP servers",
+      title: "MCP",
       items: agent.servers,
-      empty: "No servers connected",
+      empty: "No MCPs added",
     },
     trigger: {
       title: "Triggers",
@@ -180,7 +180,7 @@ function ItemList({
       {disabled && (
         <p className="edit-warning">
           Save your instruction before changing{" "}
-          {kind === "skill" ? "skills" : "MCP connections"}.
+          {kind === "skill" ? "skills" : "MCPs"}.
         </p>
       )}
       {controls && kind === "mcp" && (

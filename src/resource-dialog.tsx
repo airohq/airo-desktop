@@ -5,14 +5,12 @@ import { Button } from "./ui/button";
 export function ResourceDialog({
   title,
   scope,
-  compact,
   busy,
   onClose,
   children,
 }: {
   title: string;
   scope: DialogScope;
-  compact?: boolean;
   busy: string;
   onClose: () => void;
   children: ReactNode;
@@ -23,7 +21,7 @@ export function ResourceDialog({
   }, []);
   return (
     <dialog
-      className={compact ? "resource-dialog compact" : "resource-dialog"}
+      className="resource-dialog"
       aria-label={title}
       ref={dialog}
       onClose={onClose}

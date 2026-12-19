@@ -1,10 +1,18 @@
-import { Field } from "./ui/dialog";
-import { useState } from "react";
+import { Field, FormActions } from "./ui/dialog";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { McpList, ManagedMcp, McpTool, Scope } from "./api";
-import { ResourceDialog } from "./resource-dialog";
 import { Button } from "./ui/button";
-import { ChevronDown, Search, ListChecks } from "lucide-react";
-import { ResourceList, useWatchedList, type Edit } from "./resource-list";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Search,
+  ListChecks,
+  Plus,
+  Trash2,
+  Plug,
+  Folder,
+} from "lucide-react";
+import { useWatchedList, type Edit } from "./resource-list";
 
 const selectionRequired = "Select at least one tool or choose Allow all.";
 
@@ -16,9 +24,11 @@ function toolLabel(name: string) {
 function ToolPicker({
   tools,
   initial,
+  onChange,
 }: {
   tools: McpTool[];
   initial?: string[];
+  onChange: () => void;
 }) {
   // An empty API allowlist includes future tools. Selecting every row must
   // instead save the individual names, even if the two sets match today.
@@ -49,6 +59,7 @@ function ToolPicker({
       else next.delete(name);
     }
     setEnabled(next);
+    onChange();
   }
   function addCustom() {
     const name = query.trim();
@@ -201,7 +212,15 @@ function ToolPicker({
   );
 }
 
-function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
+function McpFields({
+  data,
+  item,
+  onChange,
+}: {
+  data: McpList;
+  item?: ManagedMcp;
+  onChange: () => void;
+}) {
   const [selected, select] = useState(
     item?.connection ?? data.connections[0]?.name ?? "",
   );
@@ -210,7 +229,7 @@ function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
     <div className="mcp-fields">
       <div className="mcp-details">
         <label>
-          Server name
+          MCP name
           <input
             required
             name="name"
@@ -245,6 +264,7 @@ function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
         </Field>
       </div>
       <ToolPicker
+        onChange={onChange}
         key={selected}
         tools={connection?.tools ?? []}
         initial={item?.connection === selected ? item.tools : undefined}
@@ -262,106 +282,304 @@ function names(form: FormData, key: string) {
     ),
   ];
 }
-export function McpDialog({
+
+function McpRow({
+  item,
+  open,
+}: {
+  item: ManagedMcp;
+  open: (next: Edit<ManagedMcp>) => void;
+}) {
+  const callers = item.callers;
+  const audience = callers
+    ? [callers.agents && "Agents", callers.people && "People"]
+        .filter(Boolean)
+        .join(", ") || "No callers"
+    : null;
+  return (
+    <tr>
+      <td>
+        <div className="mcp-identity">
+          <span className="mcp-icon">
+            <Plug size={18} />
+          </span>
+          <div>
+            <strong>{item.name}</strong>
+            <small>{item.connection}</small>
+          </div>
+        </div>
+      </td>
+      <td>
+        <span className="mcp-status" data-status={item.status}>
+          {item.status}
+        </span>
+        <small>{audience}</small>
+      </td>
+      <td>
+        <span title={item.tools.join(", ")}>
+          {item.tools.length
+            ? item.tools.length + (item.tools.length === 1 ? " tool" : " tools")
+            : "All tools"}
+        </span>
+        <small title={item.resources.join(", ")}>
+          {item.resources.length
+            ? item.resources.length +
+              (item.resources.length === 1 ? " resource" : " resources")
+            : "All resources"}
+        </small>
+      </td>
+      <td>
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => open({ kind: "edit", item })}
+          >
+            Edit
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={"Delete " + item.name}
+            title={"Delete " + item.name}
+            onClick={() => open({ kind: "delete", item })}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+export function McpPage({
   scope,
-  onClose,
+  onBack,
+  canLeave,
   onServers,
+  run,
+  setDirty,
 }: {
   scope: Scope;
-  onClose: () => void;
-  onServers: (names: string[]) => void;
+  onBack: () => void;
+  canLeave: () => boolean;
+  onServers: (servers: string[]) => void;
+  run: (label: string, task: () => Promise<void>) => Promise<void>;
+  setDirty: (dirty: boolean) => void;
 }) {
   const [edit, setEdit] = useState<Edit<ManagedMcp>>();
-  const title = edit
-    ? {
-        create: "New MCP server",
-        edit: "Edit MCP server",
-        delete: "Delete MCP server",
-      }[edit.kind]
-    : "MCP servers";
-  const [busy, setBusy] = useState("");
-  const list = useWatchedList({ op: "listMcps", scope }, (data) =>
-    onServers(data.items.map((s) => s.name)),
+  const [filter, search] = useState("");
+  const { data, watchError } = useWatchedList(
+    { op: "listMcps", scope },
+    (data) => onServers(data.items.map((s) => s.name)),
   );
+  const query = filter.trim().toLowerCase();
+  const items = data?.items.filter((s) =>
+    [s.name, s.connection].some((v) => v.toLowerCase().includes(query)),
+  );
+  function navigate(next?: Edit<ManagedMcp>) {
+    setEdit(next);
+    setDirty(false);
+  }
+  function back() {
+    if (!edit) onBack();
+    else if (canLeave()) navigate();
+  }
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      document.querySelector("dialog[open], main[inert], :popover-open")
+    )
+      return;
+    if (
+      event.target instanceof HTMLInputElement &&
+      event.target.type === "search"
+    )
+      return;
+    back();
+  });
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => escape(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+  async function save(change: Edit<ManagedMcp>, form: FormData) {
+    if (change.kind === "delete") {
+      await window.airo.request({
+        op: "deleteMcp",
+        scope,
+        server: change.item,
+      });
+    } else {
+      const tools = form.getAll("tools").map(String);
+      if (!tools.length && form.get("policy") !== "all")
+        throw Error(selectionRequired);
+      const spec = {
+        connection: String(form.get("connection")),
+        tools,
+        resources: names(form, "resources"),
+      };
+      if (change.kind === "create") {
+        await window.airo.request({
+          op: "createMcp",
+          scope,
+          name: String(form.get("name")).trim(),
+          spec,
+        });
+        search("");
+      } else
+        await window.airo.request({
+          op: "updateMcp",
+          scope,
+          server: change.item,
+          spec,
+        });
+    }
+    navigate();
+  }
+  const title = edit
+    ? { create: "New MCP", edit: "Edit MCP", delete: "Delete MCP" }[edit.kind]
+    : "MCP";
   return (
-    <ResourceDialog
-      compact
-      title={title}
-      scope={{ kind: "Project", name: scope.project }}
-      busy={busy}
-      onClose={onClose}
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <ResourceList<ManagedMcp, McpList>
-          busy={busy}
-          setBusy={setBusy}
-          noun="MCP server"
-          editable
-          edit={edit}
-          setEdit={setEdit}
-          {...list}
-          canAdd={(data) =>
-            data.connections.length ? "" : "Add a tenant connection first."
-          }
-          details={(s) => (
-            <>
-              {s.connection} · {s.status}
-              <p>
-                Tools ·{" "}
-                {s.tools.length > 2
-                  ? s.tools.length + " enabled"
-                  : s.tools.join(", ") || "All current and future tools"}
-              </p>
-              <p>Resources · {s.resources.join(", ") || "All"}</p>
-              {s.callers && (
-                <p>
-                  Available to ·{" "}
-                  {[s.callers.agents && "Agents", s.callers.people && "People"]
-                    .filter(Boolean)
-                    .join(", ") || "No callers"}
+    <section aria-label="MCP" className="mcp-page">
+      <header>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={edit ? "Back to MCP" : "Back to workspace"}
+          onClick={back}
+        >
+          <ArrowLeft />
+        </Button>
+        <span className="dialog-scope" title={"Project · " + scope.project}>
+          <Folder size={15} />
+          <span className="truncate">{scope.project}</span>
+        </span>
+      </header>
+      <div className="mcp-body" key={title}>
+        <div className="mcp-content">
+          <div className="mcp-heading">
+            <h1>{title}</h1>
+            {!edit && (
+              <Button
+                disabled={!data?.connections.length}
+                size="sm"
+                onClick={() => navigate({ kind: "create" })}
+              >
+                <Plus /> Add
+              </Button>
+            )}
+          </div>
+          {watchError && <p role="status">{watchError}</p>}
+          {!data && !watchError && <p role="status">Loading…</p>}
+          {edit && data ? (
+            <form
+              onChange={(event) => {
+                if (
+                  event.target instanceof HTMLSelectElement ||
+                  (event.target instanceof HTMLInputElement &&
+                    event.target.name)
+                )
+                  setDirty(true);
+              }}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                void run(
+                  edit.kind === "delete" ? "Deleting MCP…" : "Saving MCP…",
+                  () => save(edit, fields),
+                );
+              }}
+            >
+              <fieldset>
+                {edit.kind === "delete" ? (
+                  <div className="mcp-confirm">
+                    <h2>Delete {edit.item.name}?</h2>
+                    <p>
+                      Agents and people in {scope.project} may lose access to
+                      its tools.
+                    </p>
+                  </div>
+                ) : (
+                  <McpFields
+                    onChange={() => setDirty(true)}
+                    data={data}
+                    item={edit.kind === "edit" ? edit.item : undefined}
+                  />
+                )}
+                <FormActions
+                  action={
+                    edit.kind === "create"
+                      ? "Create"
+                      : edit.kind === "edit"
+                        ? "Save"
+                        : "Delete"
+                  }
+                  cancel={() => navigate()}
+                />
+              </fieldset>
+            </form>
+          ) : (
+            data && (
+              <>
+                <p className="text-(--muted)">
+                  Choose which tools agents and people can use through each
+                  connection.
                 </p>
-              )}
-            </>
+                {!data.connections.length && (
+                  <p className="hint">
+                    Add a connection in Tenant settings to get started.
+                  </p>
+                )}
+                {data.items.length > 0 && (
+                  <label className="search">
+                    <Search size={16} />
+                    <input
+                      aria-label="Search MCP"
+                      type="search"
+                      placeholder="Search by name or connection"
+                      value={filter}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                  </label>
+                )}
+                {items?.length ? (
+                  <div className="mcp-list">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Name</th>
+                          <th>Status</th>
+                          <th>Access</th>
+                          <th>
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => (
+                          <McpRow key={item.uid} item={item} open={navigate} />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="mcp-empty">
+                    <Plug size={28} />
+                    <h2>{query ? "No matches" : "No MCPs yet"}</h2>
+                    <p>
+                      {query
+                        ? "Try a different name or connection."
+                        : "Add an MCP to share tools in this project."}
+                    </p>
+                  </div>
+                )}
+              </>
+            )
           )}
-          fields={(data, item) => (
-            <McpFields data={list.data ?? data} item={item} />
-          )}
-          warning={
-            "Agents using this server in " +
-            scope.project +
-            " may lose access to its tools."
-          }
-          save={(edit, form) => {
-            if (edit.kind === "delete")
-              return window.airo.request({
-                op: "deleteMcp",
-                scope,
-                server: edit.item,
-              });
-            const tools = form.getAll("tools").map(String);
-            if (!tools.length && form.get("policy") !== "all")
-              throw Error(selectionRequired);
-            const spec = {
-              connection: String(form.get("connection")),
-              tools,
-              resources: names(form, "resources"),
-            };
-            return edit.kind === "create"
-              ? window.airo.request({
-                  op: "createMcp",
-                  scope,
-                  name: String(form.get("name")).trim(),
-                  spec,
-                })
-              : window.airo.request({
-                  op: "updateMcp",
-                  scope,
-                  server: edit.item,
-                  spec,
-                });
-          }}
-        />
+        </div>
       </div>
-    </ResourceDialog>
+    </section>
   );
 }

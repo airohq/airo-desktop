@@ -107,14 +107,14 @@ select {
   text-overflow: ellipsis;
 }
 @media (forced-colors: none) {
-  dialog select {
+  :is(dialog, .mcp-page) select {
     appearance: none;
     padding-right: 34px;
   }
-  dialog label:has(> select) {
+  :is(dialog, .mcp-page) label:has(> select) {
     position: relative;
   }
-  dialog label:has(> select)::after {
+  :is(dialog, .mcp-page) label:has(> select)::after {
     content: "";
     position: absolute;
     right: 14px;
@@ -795,11 +795,12 @@ button[data-slot] {
 .tools > div {
   overflow-wrap: anywhere;
 }
-dialog label {
+:is(dialog, .mcp-page fieldset) label {
   font-weight: 550;
   font-size: 13px;
 }
 dialog input,
+.mcp-page input,
 dialog textarea {
   font-weight: 400;
 }
@@ -1450,19 +1451,11 @@ dialog.resource-dialog {
   overflow-wrap: anywhere;
 }
 
-dialog.resource-dialog.compact {
-  width: 580px;
-  height: min(580px, 90vh);
-}
-dialog.resource-dialog.compact:has(.mcp-fields) {
-  width: 890px;
-  height: min(700px, 94vh);
-}
 .mcp-fields {
   display: grid;
-  height: min(550px, calc(94vh - 150px));
-  min-height: 380px;
-  grid-template-columns: 32% minmax(0, 1fr);
+  height: calc(100vh - 212px - 2 * clamp(22px, 3vw, 48px));
+  min-height: 340px;
+  grid-template-columns: minmax(222px, 32%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 24px;
   font-size: 13px;
@@ -1638,4 +1631,148 @@ dialog.workspace-dialog {
 }
 .form-field .field-help {
   margin-top: 5px;
+}
+
+.mcp-nav,
+.agent-heading,
+.mcp-heading,
+.mcp-identity,
+.mcp-page > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mcp-nav {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.mcp-nav:hover {
+  background: var(--over);
+}
+.mcp-nav[aria-current] {
+  background: var(--tint);
+  color: light-dark(var(--violet), #c4afff);
+}
+.agent-heading {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 18px 12px 6px;
+  gap: 7px;
+}
+.mcp-page > header,
+.mcp-heading {
+  justify-content: space-between;
+}
+.mcp-body {
+  overflow: auto;
+  flex: 1;
+  padding: clamp(22px, 3vw, 48px);
+}
+.mcp-content {
+  max-width: 1020px;
+  margin: auto;
+  font-size: 13px;
+}
+.mcp-heading {
+  margin-bottom: 6px;
+}
+.mcp-heading h1 {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.mcp-page .search {
+  margin: 24px 0 14px;
+  max-width: 340px;
+}
+.mcp-list {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+}
+.mcp-list table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: left;
+}
+.mcp-list th {
+  font-weight: 550;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--side);
+  padding: 10px 14px;
+}
+.mcp-list th:first-child {
+  width: 34%;
+}
+.mcp-list th:nth-child(2) {
+  width: 23%;
+}
+.mcp-list th:last-child {
+  width: 122px;
+}
+.mcp-list td {
+  border-top: 1px solid var(--line);
+  padding: 16px 14px;
+  overflow-wrap: anywhere;
+}
+.mcp-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.mcp-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--violet);
+}
+.mcp-status::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ca9028;
+  margin: 0 6px 1px 0;
+}
+.mcp-status[data-status="Ready"]::before {
+  background: #28a478;
+}
+.mcp-status[data-status="Failed"]::before {
+  background: #d54a51;
+}
+.mcp-empty {
+  text-align: center;
+  padding: 56px 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  margin-top: 20px;
+  color: var(--muted);
+}
+.mcp-empty svg {
+  margin: 0 auto 12px;
+}
+.mcp-page h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.mcp-page fieldset {
+  padding: 0;
+  margin-top: 24px;
+  min-width: 0;
+}
+.mcp-page fieldset > div:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
 }

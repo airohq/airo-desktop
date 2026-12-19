@@ -26,7 +26,7 @@ Airo opens the current CLI account, tenant and project from kubeconfig on launch
 
 Desktop restores the last tenant and project for the chosen account. Each tenant remembers its project through the namespace in kubeconfig. Switching account, tenant or project clears the active agent and conversation.
 
-The avatar shows your account initials. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches keep agents, triggers, model providers, connections and MCP servers up to date. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
+The avatar shows your account initials. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches keep agents, triggers, model providers, connections and MCPs up to date. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
 
 ### Tenant model providers
 
@@ -42,13 +42,13 @@ Click the + button beside search, enter a name and instructions, and optionally 
 
 In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
 
-In settings, choose **Add** under **Knowledge** for skills, **Access** for MCP servers or **Routines** for triggers. Choose **Add** to attach a skill or an MCP server. For a new trigger, complete the form and choose **Create**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
+In settings, choose **Add** under **Knowledge** for skills, **Access** for MCPs or **Routines** for triggers. Choose **Add** to attach a skill or an MCP. For a new trigger, complete the form and choose **Create**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 
 For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list.
 
 In [Instruction](docs/instruction-preview.png), type `##` followed by a space for a heading or `-` followed by a space for a bullet. Tiptap formats the text in place. Use **Full page** to hide the navigation and press Escape to bring it back. Save with ⌘S on Mac or Ctrl+S elsewhere before changing skills or MCP connections. Airo saves the Markdown source.
 
-Changes to skills, MCP servers and triggers save immediately. The dialog shows progress while adding an item. When removing an item, its row shows **Removing…** until the list refreshes.
+Changes to skills, MCPs and triggers save immediately. The dialog shows progress while adding an item. When removing an item, its row shows **Removing…** until the list refreshes.
 
 Press Enter to send, Shift+Enter for a line break. Selecting an agent starts a fresh chat. Click the history icon to open the [Sessions list](docs/sessions.png) between the agents and chat. Select a conversation to resume it or click the compose icon beside **Sessions** to start a new one. Click the history icon again to close the list and keep your chat open. Airo remembers the Sessions and agent details panels across agents and restarts on this device. On narrow windows, Sessions temporarily hides agent details. Replies stream into the transcript. Expand **Thinking summary** when the provider supplies one. Use the eye button for a live Markdown preview.
 
@@ -106,6 +106,6 @@ With two Linux Dev releases published, run **Actions → Linux update smoke test
 
 Open **Account and tenant** → **Tenant settings…** → **Connections**. Choose **Add**, select a connector and give the connection a name. For Slack you can restrict installation to a workspace ID. When **Install** appears, complete installation in your browser. The account updates automatically. Deleting a connection affects every project that uses it.
 
-### Project MCP servers
+### Project MCPs
 
-Click **MCP servers** above your account at the bottom of the sidebar. The dialog lists servers for the current project. Switch projects in the sidebar to manage a different project. Choose **Add** and select a tenant connection. **Allow all** includes future tools. **Allow selected** limits access to checked tools, even if you select every tool listed today. Search by name or description and expand a row for its exact ID and description. The checkbox at the bottom selects or deselects all matching tools. To add an unlisted tool, enter its exact name and choose **Add by name**. Enter comma-separated resource names or leave the field blank for all resources. Availability for agents and people updates automatically. Adding a server to an agent is a separate step in agent settings.
+Choose **MCP** above **Agents** in the sidebar. The project page lists MCPs with their connection, status and access. Search by name or connection. Switch projects in the sidebar to manage a different project. Choose **Add** and select a tenant connection. **Allow all** includes future tools. **Allow selected** limits access to checked tools, even if you select every tool listed today. Search by name or description and expand a row for its exact ID and description. The checkbox at the bottom selects or deselects all matching tools. To add an unlisted tool, enter its exact name and choose **Add by name**. Enter comma-separated resource names or leave the field blank for all resources. Availability for agents and people updates automatically. Adding an MCP to an agent is a separate step in agent settings.

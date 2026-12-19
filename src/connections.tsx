@@ -102,7 +102,7 @@ export function Connections({ scope, ...props }: SettingsPage) {
       fields={(data) => (
         <ConnectionFields connectors={data.connectors!} tenant={scope.tenant} />
       )}
-      warning="Triggers and MCP servers across the tenant may stop working."
+      warning="Triggers and MCPs across the tenant may stop working."
       save={(edit, form) =>
         edit.kind === "create"
           ? window.airo.request({
