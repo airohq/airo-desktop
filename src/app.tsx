@@ -272,6 +272,14 @@ function WorkspaceView({
   function discard() {
     return !(dirty || draft) || confirm("Discard unsaved edits and drafts?");
   }
+  function cancelTurn(sessionId: string, taskId: string) {
+    void run("Stopping turn", async () => {
+      await request({ op: "cancelTask", ...target, taskId });
+      setSessions(await request({ op: "sessions", ...target }));
+      if (sessionId === id)
+        show(await request({ op: "history", ...target, id }));
+    });
+  }
   function openSession(next: string) {
     if (next && next === id) return;
     if (draft && !confirm("Discard message draft?")) return;
@@ -821,6 +829,7 @@ function WorkspaceView({
             )}
             {historyOpen && !managing && (
               <SessionList
+                cancel={cancelTurn}
                 sessions={sessions}
                 active={id}
                 open={openSession}

@@ -52,6 +52,8 @@ Changes to skills, MCP servers and triggers save immediately. The dialog shows p
 
 Press Enter to send, Shift+Enter for a line break. Selecting an agent starts a fresh chat. Click the history icon to open the [Sessions list](docs/sessions.png) between the agents and chat. Select a conversation to resume it or click the compose icon beside **Sessions** to start a new one. Click the history icon again to close the list and keep your chat open. Airo remembers the Sessions and agent details panels across agents and restarts on this device. On narrow windows, Sessions temporarily hides agent details. Replies stream into the transcript. Expand **Thinking summary** when the provider supplies one. Use the eye button for a live Markdown preview.
 
+In the Sessions list, **Stop turn** asks the agent to cancel the latest unfinished turn and keeps the conversation.
+
 **Stop response** requests cancellation when the gateway has assigned a task ID. Before that, or for other operations, **Stop waiting** ends the local wait. Remote operations may continue. Refresh to check the resulting state.
 
 ## Interface

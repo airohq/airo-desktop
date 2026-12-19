@@ -674,6 +674,18 @@ test(
     assert.equal(await p.locator("article strong").count(), 4);
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-sessions.png", scale: "css" });
+    const stopTurn = sessionList.getByRole("button", {
+      name: /^Stop turn for/,
+    });
+    assert.equal(await stopTurn.count(), 1);
+    p.once("dialog", (d) => d.dismiss());
+    await stopTurn.click();
+    await sessionList.getByText(/working ·/).waitFor();
+    p.once("dialog", (d) => d.accept());
+    await stopTurn.click();
+    await idle();
+    await sessionList.getByText(/canceled ·/).waitFor();
+    assert.equal(await stopTurn.count(), 0);
     await click("Sessions");
     assert.equal(await sessionList.count(), 0);
     assert.equal(await p.locator("article").count(), 4);

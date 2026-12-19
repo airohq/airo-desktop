@@ -1462,30 +1462,38 @@ main:has(.expanded) > aside,
   color: var(--muted);
   margin-top: 18px;
 }
-.session-list button {
+.session-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 3px;
+  padding-right: 5px;
+  border-radius: 11px;
+}
+.session-row > button:first-child {
+  min-width: 0;
+  flex: 1;
   display: block;
   width: 100%;
   border-radius: 11px;
   text-align: left;
-  padding: 11px 12px;
-  margin-bottom: 3px;
+  padding: 11px 4px 11px 12px;
   font-size: 13px;
   font-weight: 500;
 }
-.session-list button:hover {
+.session-row:hover {
   background: var(--side);
 }
-.session-list button[aria-current="true"] {
+.session-row:has([aria-current="true"]) {
   background: var(--tint);
 }
-.session-list span {
+.session-row span {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.session-list small {
+.session-row small {
   display: block;
   font-size: 12px;
   font-weight: 400;

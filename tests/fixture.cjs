@@ -46,6 +46,18 @@ async function rpc(state, { id, params, method }, res, save) {
         },
       ],
     }));
+    if (tasks.length && !params.contextId)
+      tasks.push({
+        id: "earlier-task",
+        contextId: "earlier",
+        status: {
+          state: state.earlierStopped
+            ? "TASK_STATE_CANCELED"
+            : "TASK_STATE_WORKING",
+          timestamp: "2026-02-20T11:00:00Z",
+        },
+        history: [msg("Review pull requests", "ROLE_USER")],
+      });
     if (params.contextId === "failed-session")
       return res.end(
         result({
@@ -62,6 +74,17 @@ async function rpc(state, { id, params, method }, res, save) {
     return res.end(result({ tasks }));
   }
   if (method === "CancelTask") {
+    if (params.id === "earlier-task") {
+      state.earlierStopped = true;
+      save();
+      return res.end(
+        result({
+          id: params.id,
+          contextId: "earlier",
+          status: { state: "TASK_STATE_CANCELED" },
+        }),
+      );
+    }
     assert.equal(params.id, "long-task");
     state.canceled = true;
     save();

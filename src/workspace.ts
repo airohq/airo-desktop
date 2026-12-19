@@ -571,6 +571,7 @@ export async function execute(
       }
       return chat(k, a, emit);
     }
+    case "cancelTask":
     case "sessions":
     case "history":
       return chat(k, a, emit);

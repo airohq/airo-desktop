@@ -61,6 +61,8 @@ export type Workspace = {
 };
 export type Session = {
   id: string;
+  state?: string;
+  cancelTaskId?: string;
   firstPrompt?: string;
   lastActive?: string;
   started?: string;
@@ -100,6 +102,7 @@ export type Action =
         | { op: "deleteTrigger"; name: string }
         | { op: "tool"; kind: "skill" | "mcp"; add: boolean; value: string }
         | { op: "sessions" }
+        | { op: "cancelTask"; taskId: string }
         | { op: "history"; id: string }
         | { op: "chat"; id?: string; text: string }
       ));

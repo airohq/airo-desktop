@@ -13,7 +13,10 @@ import type { Action, ChatEvent, Message, Session, Reply } from "./api";
 import { Cluster, name } from "./kube";
 import { setTimeout as delay } from "node:timers/promises";
 
-type Chat = Extract<Action, { op: "chat" | "history" | "sessions" }>;
+type Chat = Extract<
+  Action,
+  { op: "chat" | "history" | "sessions" | "cancelTask" }
+>;
 const prefix = "kagent.dev/a2a/";
 const text = (parts: Part[], thought = false) =>
   parts
@@ -144,6 +147,22 @@ async function list(client: Transport, signal: AbortSignal, id?: string) {
   for (const t of tasks) {
     const key = t.contextId;
     const s = sessions.get(key) ?? { id: key, started: created(t) };
+    // Tasks are sorted by creation time. Target the exact turn shown in the list.
+    const state = t.status?.state;
+    s.state =
+      state && state !== State.TASK_STATE_COMPLETED
+        ? State[state]?.slice(11).toLowerCase().replaceAll("_", " ")
+        : undefined;
+    s.cancelTaskId =
+      state &&
+      [
+        State.TASK_STATE_SUBMITTED,
+        State.TASK_STATE_WORKING,
+        State.TASK_STATE_INPUT_REQUIRED,
+        State.TASK_STATE_AUTH_REQUIRED,
+      ].includes(state)
+        ? t.id
+        : undefined;
     const prompt = t.history.find((m) => m.role === Role.ROLE_USER);
     if (prompt && !s.firstPrompt) s.firstPrompt = text(prompt.parts);
     const updated = t.status?.timestamp || created(t);
@@ -298,6 +317,12 @@ export async function chat(
     a.agent,
     a.op === "chat",
   );
+  if (a.op === "cancelTask") {
+    await client.cancelTask(CancelTaskRequest.fromJSON({ id: a.taskId }), {
+      signal: AbortSignal.any([k.signal, AbortSignal.timeout(8000)]),
+    });
+    return;
+  }
   return a.op === "chat"
     ? turn(client, a, k.signal, emit)
     : list(client, k.signal, a.op === "history" ? a.id : undefined);
