@@ -228,6 +228,14 @@ export class Cluster {
     }
     return res;
   }
+  // Keep the exact selector and resource version for each list in a snapshot.
+  readonly versions = new Map<string, string>();
+  async list(path: string) {
+    const result = await this.json(path);
+    if (result.metadata?.resourceVersion)
+      this.versions.set(path, result.metadata.resourceVersion);
+    return result;
+  }
   async json(path: string, method = "GET", body?: unknown): Promise<any> {
     const res = await this.request(path, method, body);
     return res.status === 204 ? undefined : res.json();

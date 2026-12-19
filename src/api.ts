@@ -70,10 +70,13 @@ export type Session = {
 export type Message = { thought?: string; from: string; text: string };
 type Target = { scope: Scope; agent: string };
 export type Action =
+  | McpAction
+  | ConnectionAction
   | ProviderAction
   | { op: "accounts" }
   | { op: "load"; account?: string }
   | { op: "connections"; scope: Scope }
+  | { op: "servers"; scope: Scope }
   | { op: "agents"; scope: Scope }
   | { op: "switch"; kind: keyof Scope; name: string }
   | { op: "project"; scope: Scope; name: string }
@@ -112,27 +115,41 @@ export type Reply = {
   output: string;
   error: string;
 };
-export type Result<T extends Action> = T extends { op: "accounts" }
-  ? Choice
-  : T extends { op: "connections" }
-    ? TriggerConnection[]
-    : T extends { op: "sessions" }
-      ? Session[]
-      : T extends { op: "history" }
-        ? Message[]
-        : T extends { op: "chat" }
-          ? Reply
-          : T extends { op: "load" }
-            ? Workspace
-            : T extends { op: "agents" }
-              ? Agent[]
-              : T extends { op: "providers" }
-                ? Provider[]
-                : void;
+export type Result<T extends Action> = T extends { op: "servers" }
+  ? string[]
+  : T extends { op: "listMcps" }
+    ? McpList
+    : T extends { op: "listConnections" }
+      ? ConnectionList
+      : T extends { op: "accounts" }
+        ? Choice
+        : T extends { op: "connections" }
+          ? TriggerConnection[]
+          : T extends { op: "sessions" }
+            ? Session[]
+            : T extends { op: "history" }
+              ? Message[]
+              : T extends { op: "chat" }
+                ? Reply
+                : T extends { op: "load" }
+                  ? Workspace
+                  : T extends { op: "agents" }
+                    ? Agent[]
+                    : T extends { op: "providers" }
+                      ? Provider[]
+                      : void;
 export type ChatEvent =
   { thought: string } | { delta: string } | { activity: string };
+export type WatchAction = Extract<
+  Action,
+  { op: "agents" | "providers" | "listConnections" | "listMcps" | "servers" }
+>;
 export interface API {
-  watchAgents(scope: Scope, listener: (agents: Agent[]) => void): () => void;
+  watch<T extends WatchAction>(
+    action: T,
+    listener: (items: Result<T>) => void,
+    onError?: (message: string) => void,
+  ): () => void;
   onChat(listener: (event: ChatEvent) => void): () => void;
   update(command: UpdateCommand): Promise<UpdateState | null>;
   onUpdate(listener: (state: UpdateState | "show") => void): () => void;
@@ -166,3 +183,52 @@ export type UpdateState = {
 };
 export type UpdateCommand =
   "state" | "check" | "download" | "install" | Channel | "enable" | "disable";
+
+export type ResourceRef = { name: string; uid: string; generation: number };
+export type ManagedConnection = ResourceRef & {
+  connector: string;
+  account?: string;
+  status: string;
+  installHost?: string;
+  webhook?: string;
+};
+export type ConnectionList = {
+  items: ManagedConnection[];
+  connectors: { name: string; type: string; description?: string }[] | null;
+};
+export type ConnectionAction = { scope: TenantScope } & (
+  | { op: "listConnections" }
+  | {
+      op: "createConnection";
+      name: string;
+      connector: string;
+      teamID: string;
+      tokenSecret: string;
+    }
+  | {
+      op: "installConnection" | "deleteConnection";
+      connection: ManagedConnection;
+    }
+);
+
+export type McpSpec = {
+  connection: string;
+  tools: string[];
+  resources: string[];
+};
+export type ManagedMcp = ResourceRef &
+  McpSpec & {
+    status: string;
+    callers?: { agents: boolean; people: boolean };
+  };
+export type McpTool = { name: string; description?: string };
+export type McpList = {
+  items: ManagedMcp[];
+  connections: { name: string; tools: McpTool[] }[];
+};
+export type McpAction = { scope: Scope } & (
+  | { op: "listMcps" }
+  | { op: "createMcp"; name: string; spec: McpSpec }
+  | { op: "updateMcp"; server: ResourceRef; spec: McpSpec }
+  | { op: "deleteMcp"; server: ResourceRef }
+);

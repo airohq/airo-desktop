@@ -30,6 +30,9 @@ test(
           },
           developer: {},
           reviewer: {},
+          ...Object.fromEntries(
+            Array.from({ length: 10 }, (_, i) => ["helper-" + i, {}]),
+          ),
           "adlc-github-airohq-connection-operator-security-auditor-42e34d": {},
           "adlc-github-airohq-airo-cli-dependency-updater-42e34d": {},
         },
@@ -115,27 +118,235 @@ test(
     );
     assert.equal(await p.locator(".accounts").count(), 0);
     await click("Account and tenant");
-    await click("Model providers");
-    const providers = p.getByRole("dialog", { name: "Model providers" });
-    await providers.getByText("No model providers yet").waitFor();
-    await click("Add provider");
-    await providers.getByLabel("Provider name").fill("demo");
-    await providers
+    await click("Tenant settings…");
+    const settingsDialog = p.getByRole("dialog", { name: "Tenant settings" });
+    await settingsDialog
+      .locator(".dialog-header")
+      .getByText("Tenant · acme")
+      .waitFor();
+    await settingsDialog.getByText("No model providers yet").waitFor();
+    assert.equal(await button("Refresh").count(), 0);
+    await click("Add");
+    await settingsDialog.getByLabel("Provider name").fill("demo");
+    await settingsDialog
       .getByLabel("Provider type")
       .selectOption("OpenAICompatible");
-    await providers.getByLabel("HTTPS base URL").fill("https://example.com/v1");
-    await click("Create provider");
+    await settingsDialog
+      .getByLabel("HTTPS base URL")
+      .fill("https://example.com/v1");
+    await click("Create");
     await click("Set API key");
-    await providers.getByLabel("API key").fill("fixture-key");
-    await click("Save key");
-    await providers.getByText(/Ready · 2 models/).waitFor();
+    await settingsDialog.getByLabel("API key").fill("fixture-key");
+    await click("Save");
+    await settingsDialog.getByText(/Ready · 2 models/).waitFor();
+    fixture.update("/apis/models.airohq.dev/v1alpha1/providers", (state) => {
+      state.provider.status.modelCount = 3;
+    });
+    await settingsDialog.getByText(/Ready · 3 models/).waitFor();
     await click("Rotate key");
-    assert.equal(await providers.getByLabel("API key").inputValue(), "");
+    assert.equal(await settingsDialog.getByLabel("API key").inputValue(), "");
     await click("Cancel");
     await click("Delete acme-demo");
-    await click("Delete provider");
-    await providers.getByText("No model providers yet").waitFor();
-    await click("Close providers");
+    await click("Delete");
+    await settingsDialog.getByText("No model providers yet").waitFor();
+    await click("Connections");
+    await click("Add");
+    await settingsDialog.getByLabel("Connection name").fill("support");
+    await settingsDialog.getByLabel("Slack workspace ID").fill("T123");
+    await click("Create");
+    await settingsDialog.getByText("install.example.org").waitFor();
+    fixture.update("/apis/airohq.dev/v1alpha1/connections", (state) => {
+      state.connection.status = {
+        account: { name: "Support" },
+        conditions: [{ type: "Ready", status: "True" }],
+      };
+    });
+    await settingsDialog.getByText("slack · Support · Ready").waitFor();
+    assert.equal(
+      fixture.watching("/apis/models.airohq.dev/v1alpha1/providers"),
+      false,
+    );
+    assert.equal(
+      await settingsDialog.getByRole("button", { name: "Refresh" }).count(),
+      0,
+    );
+    await click("Delete acme-support");
+    await p.keyboard.press("Escape");
+    await click("Delete acme-support");
+    await click("Delete");
+    await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
+    await button("Delete acme-support").waitFor({ state: "detached" });
+    assert.equal(await settingsDialog.getByText("MCP").count(), 0);
+    await click("Close Tenant settings");
+    const mcpPage = p.getByRole("region", { name: "MCP", exact: true });
+    await click("MCP");
+    const pageAction = async (name) => {
+      const action = mcpPage
+        .locator("header")
+        .getByRole("button", { name, exact: true });
+      await action.waitFor();
+      const bounds = await action.boundingBox();
+      const page = await mcpPage.boundingBox();
+      assert.ok(
+        bounds.y + bounds.height <= page.y + 56 &&
+          page.x + page.width - bounds.x - bounds.width <= 24,
+      );
+    };
+    await pageAction("Add");
+    assert.equal(
+      await button("Switch project").innerText(),
+      "acme-development",
+    );
+    assert.equal(
+      await mcpPage.locator("header").getByText("acme-development").count(),
+      0,
+    );
+    await click("Add");
+    await mcpPage.getByRole("heading", { name: "New MCP" }).waitFor();
+    assert.equal(await mcpPage.getByText("Server details").count(), 0);
+    const allowedResources = mcpPage.getByRole("textbox", {
+      name: "Allowed resources",
+      exact: true,
+    });
+    assert.match(
+      await allowedResources.evaluate(
+        (el) =>
+          document.getElementById(el.getAttribute("aria-describedby"))
+            .innerText,
+      ),
+      /Separate names with commas/,
+    );
+    await pageAction("Create");
+    await mcpPage.getByLabel("MCP name").fill("issues");
+    await mcpPage
+      .getByRole("combobox", { name: "Connection" })
+      .selectOption("acme-ci");
+    const tool = (name) => mcpPage.getByRole("checkbox", { name, exact: true });
+    const allTools = mcpPage.getByRole("radio", { name: "Allow all" });
+    const selectedTools = mcpPage.getByRole("radio", {
+      name: "Allow selected",
+    });
+    const searchTools = mcpPage.getByRole("searchbox", {
+      name: "Search tools",
+    });
+    assert.ok(await selectedTools.isChecked());
+    await click("Create");
+    assert.match(
+      await searchTools.evaluate((el) => el.validationMessage),
+      /Select at least/,
+    );
+    const selectedBounds = await mcpPage.boundingBox();
+    await allTools.check();
+    assert.equal(await searchTools.count(), 0);
+    assert.deepEqual(await mcpPage.boundingBox(), selectedBounds);
+    await selectedTools.check();
+    await tool("Select all").check();
+    await mcpPage.getByText("44 of 44 selected").waitFor();
+    assert.ok(await selectedTools.isChecked());
+    await click("Details for add_issue_comment");
+    await mcpPage
+      .getByText("Add a comment to an issue or pull request in a repository.")
+      .waitFor();
+    if (process.env.AIRO_PREVIEW) {
+      await p.emulateMedia({ colorScheme: "dark" });
+      await mcpPage.screenshot({
+        path: "/tmp/airo-mcp-tools.png",
+        scale: "css",
+      });
+      await allTools.check();
+      await mcpPage.screenshot({
+        path: "/tmp/airo-mcp-all.png",
+        scale: "css",
+      });
+      await selectedTools.check();
+      await p.emulateMedia({ colorScheme: "light" });
+    }
+    await tool("Deselect all").uncheck();
+    await tool("list").check();
+    await searchTools.fill("Read an issue");
+    assert.equal(await tool("list").count(), 0);
+    await tool("Select matches (1)").check();
+    assert.ok(await tool("read").isChecked());
+    await tool("Deselect matches (1)").uncheck();
+    await mcpPage.getByText("1 of 44 selected").waitFor();
+    await tool("read").check();
+    await allTools.check();
+    await selectedTools.check();
+    assert.ok(await tool("read").isChecked());
+    await mcpPage.getByLabel("Allowed resources").fill("team/repo");
+    await click("Create");
+    await mcpPage.getByText("2 tools").waitFor();
+    fixture.update(
+      "/apis/mcp.airohq.dev/v1alpha1/namespaces/acme-development/mcps",
+      (state) => {
+        state.mcp.status = {
+          conditions: [{ type: "Ready", status: "True" }],
+          callers: { agents: true, people: false },
+        };
+      },
+    );
+    await mcpPage.getByText("Agents", { exact: true }).waitFor();
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({ path: "/tmp/airo-mcp-page.png", scale: "css" });
+    const searchMcp = mcpPage.getByRole("searchbox");
+    await searchMcp.fill("issues");
+    assert.equal(await mcpPage.getByRole("row").count(), 2);
+    await searchMcp.fill("missing");
+    await mcpPage.getByText("No matches").waitFor();
+    await searchMcp.fill("issues");
+    const breadcrumb = mcpPage.getByRole("navigation", { name: "Breadcrumb" });
+    await click("issues");
+    await breadcrumb.getByText("issues", { exact: true }).waitFor();
+    await mcpPage.getByText("team/repo").waitFor();
+    await mcpPage.getByText("Agents", { exact: true }).waitFor();
+    assert.equal(
+      await mcpPage.getByRole("button", { name: "Refresh" }).count(),
+      0,
+    );
+    await pageAction("Edit");
+    assert.equal(await mcpPage.getByText("Allow selected").count(), 0);
+    await click("Actions for issues");
+    await p.getByRole("menuitem", { name: "Delete" }).waitFor();
+    assert.equal(await p.getByRole("menuitem", { name: "Edit" }).count(), 0);
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({ path: "/tmp/airo-mcp-detail.png", scale: "css" });
+    await p.keyboard.press("Escape");
+    await p.getByRole("menu").waitFor({ state: "detached" });
+    await breadcrumb.getByRole("button", { name: "MCP" }).click();
+    assert.equal(await searchMcp.inputValue(), "issues");
+    await searchMcp.clear();
+    await click("issues");
+    await click("Edit");
+    await pageAction("Save");
+    assert.ok(await tool("list").isChecked());
+    assert.ok(await tool("read").isChecked());
+    assert.equal(await tool("write").isChecked(), false);
+    await tool("list").uncheck();
+    await searchTools.fill("custom_action");
+    await click("Add by name");
+    assert.ok(await tool("custom_action").isChecked());
+    p.once("dialog", (d) => d.dismiss());
+    await click("Back to issues");
+    assert.ok(await tool("custom_action").isChecked());
+    await tool("custom_action").uncheck();
+    await click("Save");
+    await mcpPage
+      .getByRole("heading", { name: "issues", exact: true })
+      .waitFor();
+    await mcpPage.getByRole("heading", { name: /Enabled tools 1/ }).waitFor();
+    await click("Actions for issues");
+    await p.getByRole("menuitem", { name: "Delete" }).click();
+    await pageAction("Delete");
+    await click("Delete");
+    await mcpPage.getByText("github", { exact: true }).waitFor();
+    await button("issues").waitFor({ state: "detached" });
+    await click("github");
+    await click("Edit");
+    assert.ok(await allTools.isChecked());
+    await click("Cancel");
+    await click("Back to MCP");
+    await click("Back to workspace");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
     fixture.unselect();
@@ -241,6 +452,58 @@ test(
           nodes.map((el) => el.getBoundingClientRect().y),
         );
     const initial = await layout();
+    const list = p.locator("aside .list");
+    const launchMcp = button("MCP");
+    const position = await launchMcp.boundingBox();
+    const heading = await list
+      .getByRole("heading", { name: /^Agents/ })
+      .boundingBox();
+    assert.ok(
+      position.y + position.height <= heading.y &&
+        heading.y + heading.height <=
+          (await list.locator(".row").first().boundingBox()).y,
+    );
+    assert.ok(
+      position.y + position.height <=
+        (await button("Account and tenant").boundingBox()).y,
+    );
+    const checkFades = (top, bottom) =>
+      p.waitForFunction(
+        ([top, bottom]) => {
+          const style = getComputedStyle(document.querySelector("aside .list"));
+          return (
+            style.getPropertyValue("--fade-top") === top &&
+            style.getPropertyValue("--fade-bottom") === bottom
+          );
+        },
+        [top, bottom],
+      );
+    await checkFades("0px", "56px");
+    // Align the bottom edge with a row and check that its label is in the fade.
+    const labelInset = await list.evaluate((el) => {
+      const row = el.querySelectorAll(".row")[3];
+      const bounds = row.getBoundingClientRect();
+      el.style.maxHeight =
+        bounds.bottom - el.getBoundingClientRect().top + "px";
+      const label = row.querySelector("strong").getBoundingClientRect();
+      return el.getBoundingClientRect().bottom - (label.top + label.height / 2);
+    });
+    assert.ok(labelInset > 0 && labelInset < 56);
+    await checkFades("0px", "56px");
+    await list.evaluate((el) => {
+      el.style.maxHeight = "";
+      el.scrollTop = 200;
+    });
+    await checkFades("56px", "56px");
+    assert.ok((await launchMcp.boundingBox()).y < position.y);
+    await list.evaluate(
+      (el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 8),
+    );
+    await checkFades("56px", "56px");
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await checkFades("56px", "0px");
+    await list.evaluate((el) => (el.scrollTop = 0));
+
     assert.equal(
       await p.getByRole("button", { name: "Refresh workspace" }).count(),
       0,
@@ -249,6 +512,7 @@ test(
     const resourceName =
       "adlc-github-airohq-airo-cli-dependency-updater-42e34d";
     await p.getByPlaceholder("Search agents").fill(resourceName);
+    await checkFades("0px", "0px");
     assert.equal(await p.locator(".row-label").innerText(), resourceName);
     await p.locator(".row").click();
     await idle();
@@ -285,22 +549,65 @@ test(
     );
     await click("Toggle agent details");
     await p.getByPlaceholder("Message assistant").fill("draft");
+    await click("MCP");
+    await mcpPage.getByText("github", { exact: true }).waitFor();
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({ path: "/tmp/airo-mcp-small.png", scale: "css" });
+    await click("github");
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({
+        path: "/tmp/airo-mcp-detail-small.png",
+        scale: "css",
+      });
+    await mcpPage
+      .locator(".mcp-body")
+      .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pageAction("Edit");
+    await click("Edit");
+    await selectedTools.check();
+    await pageAction("Save");
+    await p.waitForFunction(() => {
+      const body = document.querySelector(".mcp-body");
+      return body.scrollHeight <= body.clientHeight;
+    });
+    p.once("dialog", (d) => d.accept());
+    await p.keyboard.press("Escape");
+    await mcpPage
+      .getByRole("heading", { name: "github", exact: true })
+      .waitFor();
+    await p.keyboard.press("Escape");
+    await button("github").waitFor();
+    await p.keyboard.press("Escape");
+    await mcpPage.waitFor({ state: "detached" });
+    assert.equal(
+      await p.getByPlaceholder("Message assistant").inputValue(),
+      "draft",
+    );
     await click("Agent settings");
     await tab("Routines");
     await triggers.getByRole("heading", { name: /^Triggers/ }).waitFor();
     await triggers.getByText("slack-mention").waitFor();
-    await click("Add trigger");
+    await click("Add");
     const modal = p.locator("dialog");
+    await modal
+      .locator(".dialog-header")
+      .getByText("Agent · assistant")
+      .waitFor();
+    const submitCreate = modal.getByRole("button", {
+      name: "Create",
+      exact: true,
+    });
+    const submitAdd = modal.getByRole("button", { name: "Add", exact: true });
     await modal.getByLabel("Name").fill("slack-mention");
     await modal.getByLabel("Event").selectOption("dm");
     await modal.getByLabel("Replies").selectOption("channel");
-    await click("Add");
+    await submitCreate.click();
     await modal.getByText("Trigger already exists").waitFor();
     await modal.getByLabel("Name").fill("slack-dm");
-    await click("Add");
+    await submitCreate.click();
     await triggers.getByText("slack-dm").waitFor();
     await idle();
-    await click("Add trigger");
+    await click("Add");
     await modal.getByLabel("Name").fill("ci-events");
     await modal
       .getByRole("combobox", { name: "Connection", exact: true })
@@ -308,7 +615,7 @@ test(
     await modal
       .getByLabel("Event filter (CEL)")
       .fill('event.type == "build.failed"');
-    await click("Add");
+    await submitCreate.click();
     await triggers.getByText("ci-events").waitFor();
     await idle();
     p.once("dialog", (d) => d.dismiss());
@@ -358,12 +665,6 @@ test(
         scale: "css",
         animations: "disabled",
       });
-    await p
-      .locator("#profile-nav input[type=file]")
-      .setInputFiles(path.join(__dirname, "../docs/workspace.png"));
-    await p.locator(".user-photo img").waitFor();
-    await click("Remove photo");
-    await p.locator(".user-photo img").waitFor({ state: "detached" });
     await p.keyboard.press("Escape");
     await p.locator(".row").filter({ hasText: "assistant" }).click();
     await idle();
@@ -417,13 +718,23 @@ test(
         animations: "disabled",
       });
     await click("New project");
+    await modal.locator(".dialog-header").getByText("Tenant · beta").waitFor();
     await p.locator("dialog input").fill("beta-example");
     await click("Create");
     await idle();
     await checkSelection();
     assert.equal(await button("Switch project").innerText(), "beta-example");
     await click("New agent");
+    await modal
+      .locator(".dialog-header")
+      .getByText("beta-example", { exact: true })
+      .waitFor();
     await p.locator("dialog input").first().fill("demo");
+    if (process.env.AIRO_PREVIEW)
+      await modal.screenshot({
+        path: "/tmp/airo-agent-create.png",
+        scale: "css",
+      });
     await p.locator("dialog textarea").fill("Be helpful");
     assert.ok(await modal.getByRole("radio", { name: /Codex/ }).isChecked());
     await modal.getByRole("radio", { name: /Claude Code/ }).check();
@@ -448,6 +759,25 @@ test(
     await p.getByRole("radio", { name: /Codex/ }).check();
     assert.ok(await button("Save").isDisabled());
     await provider.selectOption("OpenAI");
+    await tab("General");
+    await prompt.fill("Temporary edit");
+    await tab("Runtime");
+    const toolbar = p.locator(".editor .page-toolbar");
+    await toolbar.getByRole("button", { name: "Save", exact: true }).waitFor();
+    await toolbar.getByRole("button", { name: "Cancel" }).click();
+    await p.getByPlaceholder("Message demo").waitFor();
+    await click("Agent settings");
+    assert.equal(await prompt.innerText(), "Be helpful");
+    await tab("Runtime");
+    assert.ok(await p.getByRole("radio", { name: /Claude Code/ }).isChecked());
+    assert.equal(await provider.inputValue(), "Anthropic");
+    assert.equal(await model.inputValue(), "fast");
+    assert.equal(
+      await toolbar.getByRole("button", { name: "Cancel" }).count(),
+      0,
+    );
+    await p.getByRole("radio", { name: /Codex/ }).check();
+    await provider.selectOption("OpenAI");
     assert.deepEqual(await model.locator("option").allTextContents(), [
       "gpt-large · large",
       "gpt-mini · mini",
@@ -466,7 +796,8 @@ test(
     );
     await tab("General");
     assert.equal(await prompt.innerText(), "Be helpful");
-    await click("Full page");
+    const instructionHeading = p.locator(".instruction-heading");
+    await instructionHeading.getByRole("button", { name: "Full page" }).click();
     assert.equal(await p.locator("main > aside").first().isVisible(), false);
     await prompt.focus();
     await prompt.press("ControlOrMeta+a");
@@ -506,11 +837,14 @@ test(
       await p.emulateMedia({ colorScheme: "light" });
       await p.screenshot({ path: "/tmp/airo-md.png", scale: "css" });
     }
-    await click("Exit full page");
+    await toolbar.getByRole("button", { name: "Cancel" }).waitFor();
+    await instructionHeading
+      .getByRole("button", { name: "Exit full page" })
+      .click();
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
     assert.equal(await model.inputValue(), "mini");
     await p.getByRole("tab", { name: "Runtime" }).press("ArrowRight");
-    assert.equal(await button("Add skill").isDisabled(), true);
+    assert.equal(await button("Add").isDisabled(), true);
     await tab("General");
     assert.equal(await prompt.locator("h2").first().innerText(), "Role");
     const status = p.locator(".save-state");
@@ -532,10 +866,10 @@ test(
     assert.match(saved, /\*\*Important\*\*/);
     await tab("Knowledge");
     assert.equal(await p.getByLabel("Skill source").count(), 0);
-    await click("Add skill");
+    await click("Add");
     const source = modal.getByLabel("Skill source");
     await source.fill("org/repo/pdf@" + "a".repeat(40));
-    await click("Add");
+    await submitAdd.click();
     await modal.getByText("Adding skill").waitFor();
     await idle();
     assert.equal(await status.innerText(), "Saved");
@@ -543,9 +877,9 @@ test(
     await checkRemoval("Removing skill", "pdf");
     await idle();
     assert.equal(await p.locator(".editor li").count(), 0);
-    await click("Add skill");
-    await source.fill("invalid");
     await click("Add");
+    await source.fill("invalid");
+    await submitAdd.click();
     await p.getByRole("alert").waitFor();
     assert.equal(await source.inputValue(), "invalid");
     assert.equal(await p.locator(".editor li").count(), 0);
@@ -553,21 +887,40 @@ test(
     await click("Cancel");
     await tab("Access");
     assert.equal(await p.locator(".editor select").count(), 0);
-    await click("Add MCP server");
+    await click("Add");
     await modal.getByRole("combobox").selectOption("github");
     await click("Cancel");
     assert.equal(await button("Remove github").count(), 0);
-    await click("Add MCP server");
-    await modal.getByRole("combobox").selectOption("github");
     await click("Add");
-    await modal.getByText("Adding MCP server").waitFor();
+    await modal.getByRole("combobox").selectOption("github");
+    await submitAdd.click();
+    await modal.getByText("Adding MCP").waitFor();
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-saving.png", scale: "css" });
     await idle();
     assert.equal(await status.innerText(), "Saved");
-    await click("Add MCP server");
-    assert.equal(await button("Add").isDisabled(), true);
+    await click("Add");
+    assert.equal(await submitAdd.isDisabled(), true);
     await click("Cancel");
+    const openAttached = async () => {
+      await click("github");
+      await breadcrumb.getByText("github", { exact: true }).waitFor();
+      await button("Actions for github").waitFor();
+      await mcpPage.getByText("beta-ci", { exact: true }).waitFor();
+      await mcpPage.getByText("build", { exact: true }).waitFor();
+      assert.equal(await mcpPage.getByRole("status").count(), 0);
+      await click("Back to demo");
+      await mcpPage.waitFor({ state: "detached" });
+      assert.ok(
+        await button("github").evaluate((el) => document.activeElement === el),
+      );
+    };
+    await openAttached();
+    await p.getByRole("tabpanel", { name: "Access" }).waitFor();
+    await click("Back to chat");
+    await openAttached();
+    await click("Agent settings");
+    await tab("Access");
     await click("Remove github");
     await checkRemoval("Removing MCP", "github");
     await idle();
@@ -771,6 +1124,7 @@ test(
     );
     await p.keyboard.press("Escape");
     await sendUpdate("available");
+    assert.equal(await p.locator("dialog[open] .dialog-scope").count(), 0);
     await click("Later");
     await indicator().waitFor();
     await p.reload();

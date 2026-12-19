@@ -170,16 +170,32 @@ async function rpc(state, { id, params, method }, res, save) {
 
 exports.start = async function (file, kubeconfig, t) {
   const load = () => JSON.parse(fs.readFileSync(file, "utf8"));
-  const watches = new Set();
+  const watches = new Map();
+  const revisions = new Map();
+  const revision = (path) => String(revisions.get(path) ?? 1);
+  const event = '{"type":"MODIFIED","object":{}}\n';
+  function changed(path) {
+    revisions.set(path, Number(revision(path)) + 1);
+    for (const [w, resource] of watches) if (resource === path) w.end(event);
+  }
   const server = http.createServer(async (req, res) => {
     try {
       assert.equal(req.headers.authorization, "Bearer fixture");
-      const state = load(),
-        save = () => fs.writeFileSync(file, JSON.stringify(state));
       const url = new URL(req.url, origin);
+      const providerPath = "/apis/models.airohq.dev/v1alpha1/providers";
+      const state = load(),
+        save = () => {
+          fs.writeFileSync(file, JSON.stringify(state));
+          const collection = url.pathname.match(
+            /^(.+\/(providers|connections|mcps))(?:\/[^/]+)?$/,
+          );
+          if (collection) changed(collection[1]);
+          if (url.pathname.endsWith("/credentialsubmissions"))
+            changed(providerPath);
+        };
       const send = (value) => res.end(JSON.stringify(value));
       const list = (items) =>
-        send({ metadata: { resourceVersion: "1" }, items });
+        send({ metadata: { resourceVersion: revision(url.pathname) }, items });
       let raw = "";
       for await (const chunk of req) raw += chunk;
       const body = raw && JSON.parse(raw);
@@ -188,14 +204,25 @@ exports.start = async function (file, kubeconfig, t) {
         assert.equal(req.headers["a2a-version"], "1.0");
         return await rpc(state, body, res, save);
       }
+      const currentTenant = () =>
+        yaml
+          .parse(fs.readFileSync(kubeconfig, "utf8"))
+          ["current-context"].split("/")
+          .at(-1);
       if (url.searchParams.has("watch")) {
-        assert.equal(url.searchParams.get("resourceVersion"), "1");
-        watches.add(res);
+        if (/\/(providers|connections)$/.test(url.pathname))
+          assert.equal(
+            url.searchParams.get("labelSelector"),
+            "airohq.dev/tenant=" + currentTenant(),
+          );
+        const from = url.searchParams.get("resourceVersion");
+        assert.ok(from && Number(from) <= Number(revision(url.pathname)));
+        if (from !== revision(url.pathname)) return res.end(event);
+        watches.set(res, url.pathname);
         res.on("close", () => watches.delete(res));
         res.flushHeaders();
         return;
       }
-      const providerPath = "/apis/models.airohq.dev/v1alpha1/providers";
       const labels = { "airohq.dev/tenant": "acme" };
       const conditions = [
         {
@@ -293,7 +320,60 @@ exports.start = async function (file, kubeconfig, t) {
       }
       if (resource === "configmaps" && key === "kagent")
         return send({ data: { url: origin } });
-      if (resource === "mcps") return list([{ metadata: metadata("github") }]);
+      if (resource === "mcps") {
+        const base =
+          "/apis/mcp.airohq.dev/v1alpha1/namespaces/acme-development/mcps";
+        if (req.method === "POST") {
+          assert.equal(url.pathname, base);
+          assert.equal(body.kind, "MCP");
+          assert.deepEqual(body.metadata, {
+            name: "issues",
+            namespace: "acme-development",
+          });
+          assert.deepEqual(body.spec, {
+            connection: "acme-ci",
+            tools: ["list", "read"],
+            resources: ["team/repo"],
+          });
+          state.mcp = {
+            ...body,
+            metadata: { ...metadata("issues"), generation: 1 },
+          };
+          save();
+          return send(state.mcp);
+        }
+        if (key) {
+          assert.equal(url.pathname, base + "/issues");
+          if (req.method === "PATCH") {
+            assert.equal(body.metadata.resourceVersion, "1");
+            assert.deepEqual(body.spec, {
+              connection: "acme-ci",
+              tools: ["read"],
+              resources: ["team/repo"],
+            });
+            state.mcp.spec = body.spec;
+            state.mcp.metadata.generation++;
+            save();
+          }
+          if (req.method === "DELETE") {
+            assert.deepEqual(body.preconditions, {
+              uid: key,
+              resourceVersion: "1",
+            });
+            delete state.mcp;
+            save();
+            return send({});
+          }
+          return send(state.mcp);
+        }
+        return list([
+          ...(state.mcp ? [state.mcp] : []),
+          {
+            metadata: { ...metadata("github"), generation: 1 },
+            spec: { connection: url.pathname === base ? "acme-ci" : "beta-ci" },
+          },
+        ]);
+      }
       if (resource === "modelconfigs")
         return key
           ? send(models.find((m) => m.metadata.name === key))
@@ -314,21 +394,128 @@ exports.start = async function (file, kubeconfig, t) {
           ? send(harnesses.find((h) => h.metadata.name === key))
           : list(harnesses);
       }
-      if (resource === "connections")
-        return list(
-          ["slack", "ci"].map((name) => ({
-            metadata: metadata("acme-" + name),
+      if (resource === "connections") {
+        if (
+          url.searchParams.get("labelSelector") === "airohq.dev/tenant=beta"
+        ) {
+          return list([
+            {
+              metadata: {
+                ...metadata("beta-ci"),
+                labels: { "airohq.dev/tenant": "beta" },
+              },
+              spec: { connectorRef: { name: "ci" } },
+              status: { mcp: { tools: [{ name: "build" }] } },
+            },
+          ]);
+        }
+        if (req.method === "POST") {
+          assert.deepEqual(body.metadata, { name: "acme-support", labels });
+          assert.deepEqual(body.spec, {
+            connectorRef: { name: "slack" },
+            slack: { teamID: "T123" },
+          });
+          state.connection = {
+            ...body,
+            metadata: {
+              ...metadata(body.metadata.name),
+              generation: 1,
+              labels,
+            },
+            status: { install: { url: "https://install.example.org/start" } },
+          };
+          save();
+          return send(state.connection);
+        }
+        if (key) {
+          assert.equal(key, state.connection.metadata.name);
+          if (req.method === "DELETE") {
+            assert.deepEqual(body.preconditions, {
+              uid: key,
+              resourceVersion: "1",
+            });
+            delete state.connection;
+            save();
+            return send({});
+          }
+          return send(state.connection);
+        }
+        return list([
+          ...(state.connection ? [state.connection] : []),
+          ...["slack", "ci"].map((name) => ({
+            metadata: { ...metadata("acme-" + name), labels, generation: 1 },
             spec: { connectorRef: { name } },
             status:
               name === "slack"
                 ? { reply: { modes: ["channel", "thread"], default: "thread" } }
-                : {},
+                : {
+                    mcp: {
+                      tools: [
+                        {
+                          name: "add_comment_to_pending_review",
+                          description:
+                            "Add a review comment to the latest pending pull request review. A pending review must already exist for this request.",
+                        },
+                        {
+                          name: "add_issue_comment",
+                          description:
+                            "Add a comment to an issue or pull request in a repository.",
+                        },
+                        ...[
+                          "create_branch",
+                          "create_issue",
+                          "create_pull_request",
+                          "delete_file",
+                          "fork_repository",
+                          "get_commit",
+                          "get_file_contents",
+                          "get_label",
+                          "get_latest_release",
+                          "get_me",
+                          "get_release_by_tag",
+                          "get_tag",
+                          "get_team_members",
+                          "get_teams",
+                          "issue_read",
+                          "issue_write",
+                          "list_branches",
+                          "list_commits",
+                          "list_issue_types",
+                          "list_issues",
+                          "list_pull_requests",
+                          "list_releases",
+                          "list_tags",
+                          "merge_pull_request",
+                          "pull_request_read",
+                          "pull_request_review_write",
+                          "push_files",
+                          "request_copilot_review",
+                          "search_code",
+                          "search_issues",
+                          "search_pull_requests",
+                          "search_repositories",
+                          "search_users",
+                          "sub_issue_write",
+                          "update_pull_request",
+                          "update_pull_request_branch",
+                          "update_repository",
+                          "upload_release_asset",
+                          "list_workflows",
+                        ].map((name) => ({ name })),
+                        { name: "list", description: "List issues" },
+                        { name: "read", description: "Read an issue" },
+                        { name: "write", description: "Update an issue" },
+                      ],
+                    },
+                  },
           })),
-        );
+        ]);
+      }
       if (resource === "connectors")
         return list([
           {
             metadata: metadata("slack"),
+            spec: { type: "slack" },
             status: {
               presets: [
                 {
@@ -460,7 +647,16 @@ exports.start = async function (file, kubeconfig, t) {
       write();
     },
     change() {
-      for (const w of watches) w.end('{"type":"MODIFIED","object":{}}\n');
+      for (const w of watches.keys()) w.end(event);
+    },
+    update(path, mutate) {
+      const state = load();
+      mutate(state);
+      fs.writeFileSync(file, JSON.stringify(state));
+      changed(path);
+    },
+    watching(path) {
+      return [...watches.values()].includes(path);
     },
   };
 };

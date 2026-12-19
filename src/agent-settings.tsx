@@ -4,10 +4,9 @@ import {
   Check,
   Cpu,
   LoaderCircle,
-  Maximize2,
-  Minimize2,
   BookOpen,
   ChevronDown,
+  ChevronRight,
   Plug,
   Plus,
   Settings,
@@ -79,8 +78,8 @@ function TriggerDetails({ t }: { t: Trigger }) {
 
 export const additions = {
   skill: { label: "Add skill", Icon: BookOpen },
-  mcp: { label: "Add MCP server", Icon: Plug },
-  trigger: { label: "Add trigger", Icon: Zap },
+  mcp: { label: "Add MCP", Icon: Plug },
+  trigger: { label: "New trigger", Icon: Zap },
 };
 export type ItemKind = keyof typeof additions;
 type Controls = {
@@ -93,20 +92,22 @@ function ItemList({
   agent,
   kind,
   controls,
+  openMcp,
   dirty = false,
 }: {
   agent: Agent;
   kind: ItemKind;
   controls?: Controls;
+  openMcp?: (name: string) => void;
   dirty?: boolean;
 }) {
-  const { label, Icon } = additions[kind];
+  const { Icon } = additions[kind];
   const { title, items, empty } = {
     skill: { title: "Skills", items: agent.skills, empty: "No skills added" },
     mcp: {
-      title: "MCP servers",
+      title: "MCP",
       items: agent.servers,
-      empty: "No servers connected",
+      empty: "No MCPs added",
     },
     trigger: {
       title: "Triggers",
@@ -130,7 +131,7 @@ function ItemList({
             disabled={disabled}
             onClick={() => controls.add(kind)}
           >
-            <Plus /> {label}
+            <Plus /> Add
           </Button>
         )}
       </h3>
@@ -144,7 +145,17 @@ function ItemList({
                 {typeof item === "string" ? (
                   <>
                     {controls && <Icon size={16} />}
-                    <span>{name}</span>
+                    {kind === "mcp" && openMcp ? (
+                      <button
+                        className="resource-link"
+                        onClick={() => openMcp(name)}
+                      >
+                        <span>{name}</span>
+                        <ChevronRight size={14} />
+                      </button>
+                    ) : (
+                      <span>{name}</span>
+                    )}
                   </>
                 ) : (
                   <TriggerDetails t={item} />
@@ -180,7 +191,7 @@ function ItemList({
       {disabled && (
         <p className="edit-warning">
           Save your instruction before changing{" "}
-          {kind === "skill" ? "skills" : "MCP connections"}.
+          {kind === "skill" ? "skills" : "MCPs"}.
         </p>
       )}
       {controls && kind === "mcp" && (
@@ -197,7 +208,12 @@ export function AgentDetails({
   bot,
   close,
   manage,
-}: Identity & { close: () => void; manage: () => void }) {
+  openMcp,
+}: Identity & {
+  openMcp: (name: string) => void;
+  close: () => void;
+  manage: () => void;
+}) {
   return (
     <aside className="settings" aria-label="Agent details">
       <header>
@@ -249,7 +265,7 @@ export function AgentDetails({
             </dl>
           </div>
           <ItemList agent={agent} kind="skill" />
-          <ItemList agent={agent} kind="mcp" />
+          <ItemList agent={agent} kind="mcp" openMcp={openMcp} />
         </>
       )}
       <ItemList agent={agent} kind="trigger" />
@@ -268,6 +284,7 @@ export type SettingsUpdate =
   { kind: "instruction" } | { kind: ItemKind; value: string };
 type EditorProps = Identity &
   Controls & {
+    openMcp: (name: string) => void;
     failed?: SettingsUpdate["kind"];
     harnesses: Harness[] | null;
     harness: string;
@@ -278,7 +295,7 @@ type EditorProps = Identity &
     prompt: string;
     edit: (value: string) => void;
     save: () => void;
-    back: () => void;
+    cancel: () => void;
   };
 export function AgentSettings({
   agent,
@@ -296,7 +313,8 @@ export function AgentSettings({
   remove,
   pending,
   failed,
-  back,
+  openMcp,
+  cancel,
 }: EditorProps) {
   const controls = { add, remove, pending };
   const [index, select] = useState(0);
@@ -311,6 +329,9 @@ export function AgentSettings({
     agent.prompt !== null && (agent.prompt !== prompt || runtimeChanged);
   const current = agent.prompt === null ? "trigger" : tabs[index].kind;
   const editing = current === "instruction" || current === "runtime";
+  function back() {
+    if (!dirty || confirm("Discard unsaved settings?")) cancel();
+  }
   const canSave =
     editing &&
     dirty &&
@@ -337,7 +358,7 @@ export function AgentSettings({
         }
       }}
     >
-      <div className="cover">
+      <div className="page-toolbar cover">
         {!expanded && (
           <Button
             disabled={!!pending}
@@ -350,17 +371,10 @@ export function AgentSettings({
           </Button>
         )}
         {(agent.prompt !== null || pending || failed) && (
-          <div>
-            {current === "instruction" && (
-              <Button
-                disabled={!!pending}
-                size="icon-sm"
-                variant="ghost"
-                aria-label={expanded ? "Exit full page" : "Full page"}
-                title={expanded ? "Exit full page" : "Full page"}
-                onClick={() => expand(!expanded)}
-              >
-                {expanded ? <Minimize2 /> : <Maximize2 />}
+          <div className="page-actions">
+            {editing && dirty && !pending && (
+              <Button size="sm" variant="ghost" onClick={cancel}>
+                Cancel
               </Button>
             )}
             <div className="save-state" role="status" aria-live="polite">
@@ -442,7 +456,13 @@ export function AgentSettings({
             >
               {current === "instruction" ? (
                 <React.Suspense fallback={null}>
-                  <Instruction key={agent.name} value={prompt} edit={edit} />
+                  <Instruction
+                    key={agent.name}
+                    value={prompt}
+                    edit={edit}
+                    expanded={expanded}
+                    toggleExpanded={() => expand(!expanded)}
+                  />
                 </React.Suspense>
               ) : current === "runtime" ? (
                 <>
@@ -465,6 +485,7 @@ export function AgentSettings({
                 <ItemList
                   agent={agent}
                   kind={current}
+                  openMcp={openMcp}
                   controls={controls}
                   dirty={dirty}
                 />

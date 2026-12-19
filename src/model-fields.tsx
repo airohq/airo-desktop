@@ -1,3 +1,4 @@
+import { Field } from "./ui/dialog";
 import React, { useState } from "react";
 import type { ModelConfig } from "./api";
 
@@ -17,7 +18,12 @@ export function ModelFields({
   const placeholder = value === undefined ? "Project default" : "No model";
   if (!models?.length)
     return value === undefined ? (
-      <input name="model" placeholder="Model (project default)" />
+      <Field
+        label="Model (optional)"
+        help="Leave blank to use the project default."
+      >
+        <input name="model" />
+      </Field>
     ) : (
       <p className="hint">
         {models

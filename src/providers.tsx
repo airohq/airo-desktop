@@ -1,22 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { Building2, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import type { Provider, ProviderAction, TenantScope } from "./api";
+import { Field, FormActions } from "./ui/dialog";
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
+import type { Provider, ProviderAction } from "./api";
 import { Button } from "./ui/button";
 
 type Edit = { kind: "create" } | { kind: "key" | "delete"; provider: Provider };
 
-export function Providers({
-  scope,
-  onClose,
-}: {
-  scope: TenantScope;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [items, setItems] = useState<Provider[]>();
+import { ListHeading, useWatchedList } from "./resource-list";
+import type { SettingsPage } from "./tenant-settings";
+export function Providers({ scope, busy, setBusy }: SettingsPage) {
+  const { data: items, watchError } = useWatchedList({
+    op: "providers",
+    scope,
+  });
   const [edit, setEdit] = useState<Edit>();
   const [type, setType] = useState("OpenAI");
-  const [busy, setBusy] = useState("");
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const provider = edit && edit.kind !== "create" ? edit.provider : undefined;
@@ -27,29 +26,22 @@ export function Providers({
     setNotice("");
   }
 
-  async function refresh(
-    change?: Exclude<ProviderAction, { op: "providers" }>,
-  ) {
+  async function save(change: Exclude<ProviderAction, { op: "providers" }>) {
     setError("");
     setNotice("");
     try {
-      if (change) {
-        setBusy(
-          change.op === "deleteProvider" ? "Deleting provider…" : "Saving…",
-        );
-        await window.airo.request(change);
-        setEdit(undefined);
-        setNotice(
-          change.op === "createProvider"
-            ? "Provider created. Set its API key to connect."
-            : change.op === "setupProvider"
-              ? "Key saved. Refresh to check model discovery."
-              : "Provider deleted.",
-        );
-      }
-      setBusy("Loading providers…");
-      setItems(undefined);
-      setItems(await window.airo.request({ op: "providers", scope }));
+      setBusy(
+        change.op === "deleteProvider" ? "Deleting provider…" : "Saving…",
+      );
+      await window.airo.request(change);
+      setEdit(undefined);
+      setNotice(
+        change.op === "createProvider"
+          ? "Provider created. Set its API key to connect."
+          : change.op === "setupProvider"
+            ? "Key saved. Model discovery updates automatically."
+            : "Provider deleted.",
+      );
     } catch (e) {
       setError(
         String(e).replace(
@@ -62,22 +54,8 @@ export function Providers({
     }
   }
 
-  useEffect(() => {
-    dialog.current?.showModal();
-    void refresh();
-  }, []);
-
   return (
-    <dialog
-      className="providers"
-      aria-labelledby="providers-title"
-      ref={dialog}
-      onClose={onClose}
-      onCancel={(e) => {
-        if (busy || edit) e.preventDefault();
-        if (!busy && edit) navigate();
-      }}
-    >
+    <>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -85,7 +63,7 @@ export function Providers({
           const data = new FormData(e.currentTarget);
           const field = (key: string) => String(data.get(key) ?? "").trim();
           if (edit.kind === "create")
-            void refresh({
+            void save({
               op: "createProvider",
               scope,
               name: field("name"),
@@ -93,7 +71,7 @@ export function Providers({
               baseURL: field("baseURL"),
             });
           else if (edit.kind === "delete")
-            void refresh({
+            void save({
               op: "deleteProvider",
               scope,
               provider: edit.provider,
@@ -101,7 +79,7 @@ export function Providers({
           else {
             const apiKey = field("apiKey");
             e.currentTarget.reset();
-            void refresh({
+            void save({
               op: "setupProvider",
               scope,
               provider: edit.provider,
@@ -111,97 +89,77 @@ export function Providers({
         }}
       >
         <fieldset disabled={!!busy}>
-          <div>
-            <div className="flex items-center justify-between">
-              <h3 className="text-(--muted)">
-                <Building2 /> Tenant · {scope.tenant}
-              </h3>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close providers"
-                onClick={() => dialog.current?.close()}
-              >
-                <X />
-              </Button>
-            </div>
-            <h1 id="providers-title">Model providers</h1>
-            <p className="text-(--muted)">
-              Shared by all projects in this tenant.
-            </p>
-          </div>
+          <ListHeading
+            title={
+              edit?.kind === "create"
+                ? "New model provider"
+                : edit?.kind === "delete"
+                  ? "Delete model provider"
+                  : edit?.kind === "key"
+                    ? "Set API key"
+                    : "Model providers"
+            }
+            disabled={!items}
+            add={edit ? undefined : () => navigate({ kind: "create" })}
+          />
           {!edit ? (
-            <>
-              <div className="flex justify-between">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void refresh()}
-                >
-                  <RefreshCw />
-                  Refresh
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!items}
-                  onClick={() => navigate({ kind: "create" })}
-                >
-                  <Plus />
-                  Add provider
-                </Button>
-              </div>
+            <div className="summary">
+              {!items && !watchError && <p role="status">Loading…</p>}
               {items?.length === 0 && (
-                <p className="rounded-xl bg-(--side) p-5 text-center">
-                  No model providers yet
-                </p>
+                <p className="hint">No model providers yet</p>
               )}
-              {items?.map((item) => (
-                <div
-                  key={item.uid}
-                  className="flex items-center gap-2 border-t pt-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <h2>{item.name}</h2>
-                    <p className="text-(--muted)">
-                      {item.type} ·{" "}
-                      {item.ready
-                        ? "Ready"
-                        : item.reason === "CredentialsRequired"
-                          ? "API key required"
-                          : item.reason || "Pending"}{" "}
-                      · {item.models} {item.models === 1 ? "model" : "models"}
-                    </p>
-                    {item.baseURL && <small>{item.baseURL}</small>}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate({ kind: "key", provider: item })}
-                  >
-                    {item.ready ? "Rotate key" : "Set API key"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={"Delete " + item.name}
-                    onClick={() => navigate({ kind: "delete", provider: item })}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              ))}
-            </>
+              {!!items?.length && (
+                <ul>
+                  {items.map((item) => (
+                    <li key={item.uid}>
+                      <div className="min-w-0 flex-1">
+                        <h2>{item.name}</h2>
+                        <p className="text-(--muted)">
+                          {item.type} ·{" "}
+                          {item.ready
+                            ? "Ready"
+                            : item.reason === "CredentialsRequired"
+                              ? "API key required"
+                              : item.reason || "Pending"}{" "}
+                          · {item.models}{" "}
+                          {item.models === 1 ? "model" : "models"}
+                        </p>
+                        {item.baseURL && <small>{item.baseURL}</small>}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          navigate({ kind: "key", provider: item })
+                        }
+                      >
+                        {item.ready ? "Rotate key" : "Set API key"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={"Delete " + item.name}
+                        onClick={() =>
+                          navigate({ kind: "delete", provider: item })
+                        }
+                      >
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ) : (
             <>
               {edit.kind === "create" ? (
                 <>
-                  <label>
-                    Provider name
+                  <Field
+                    label="Provider name"
+                    help={`Airo adds the ${scope.tenant}- prefix automatically.`}
+                  >
                     <input
                       autoFocus
                       name="name"
@@ -209,7 +167,7 @@ export function Providers({
                       pattern="[a-z0-9][a-z0-9\-]*"
                       placeholder="production"
                     />
-                  </label>
+                  </Field>
                   <label>
                     Provider type
                     <select
@@ -254,12 +212,10 @@ export function Providers({
                     </p>
                   ) : (
                     <>
-                      <p>
-                        This key replaces any existing key for this provider
-                        across all projects.
-                      </p>
-                      <label>
-                        API key
+                      <Field
+                        label="API key"
+                        help="Saving replaces the existing key for every project in this tenant."
+                      >
                         <input
                           autoFocus
                           type="password"
@@ -267,46 +223,29 @@ export function Providers({
                           name="apiKey"
                           required
                         />
-                      </label>
+                      </Field>
                     </>
                   )}
                 </>
               )}
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => navigate()}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className={
-                    edit.kind === "delete" ? "bg-red-700 hover:bg-red-800" : ""
-                  }
-                >
-                  {edit.kind === "delete"
-                    ? "Delete provider"
+              <FormActions
+                action={
+                  edit.kind === "delete"
+                    ? "Delete"
                     : edit.kind === "key"
-                      ? "Save key"
-                      : "Create provider"}
-                </Button>
-              </div>
+                      ? "Save"
+                      : "Create"
+                }
+                cancel={() => navigate()}
+              />
             </>
           )}
         </fieldset>
       </form>
-      {busy && (
-        <div
-          className="flex items-center justify-between px-6 pb-5"
-          role="status"
-        >
-          {busy}
-          <Button variant="ghost" onClick={() => window.airo.stop()}>
-            Stop waiting
-          </Button>
-        </div>
+      {watchError && (
+        <p role="status" className="px-6 pb-5">
+          {watchError}
+        </p>
       )}
       {notice && (
         <p className="px-6 pb-5" role="status">
@@ -318,6 +257,6 @@ export function Providers({
           {error}
         </p>
       )}
-    </dialog>
+    </>
   );
 }
