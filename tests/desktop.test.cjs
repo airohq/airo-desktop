@@ -182,7 +182,7 @@ test(
     await click("MCP servers");
     await serverDialog
       .locator(".dialog-header")
-      .getByText("Project · acme-development")
+      .getByText("acme-development", { exact: true })
       .waitFor();
     await click("Add");
     await serverDialog
@@ -637,7 +637,7 @@ test(
     await click("New agent");
     await modal
       .locator(".dialog-header")
-      .getByText("Project · beta-example")
+      .getByText("beta-example", { exact: true })
       .waitFor();
     await p.locator("dialog input").first().fill("demo");
     if (process.env.AIRO_PREVIEW)

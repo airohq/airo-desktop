@@ -35,9 +35,15 @@ export function DialogHeader({
       </div>
       {scope && (
         <span className="dialog-scope" title={scope.kind + " · " + scope.name}>
-          <Icon aria-hidden size={15} className="shrink-0" />
+          <Icon
+            aria-label={scope.kind === "Project" ? "Project" : undefined}
+            aria-hidden={scope.kind === "Tenant"}
+            size={15}
+            className="shrink-0"
+          />
           <span className="truncate">
-            {scope.kind} · {scope.name}
+            {scope.kind === "Tenant" && "Tenant · "}
+            {scope.name}
           </span>
         </span>
       )}

@@ -31,13 +31,13 @@ Use sentence case. Place **Cancel** to the left of the primary action. Give dest
 
 ### Dialog headers and scope
 
-Place the task title on the left. On the right, show the scope icon, kind and name immediately before the close button. Keep this context visible when the dialog moves between list, create, edit and delete views. Show the full name on hover when space is limited.
+Place the task title on the left. Show the scope immediately before the close button on the right. For projects, use the folder icon and project name alone. Omit the visible “Project” prefix and keep the scope type available to screen readers and on hover. For tenants, keep the building icon and “Tenant” label. Keep this context visible when the dialog moves between list, create, edit and delete views. Show the full name on hover when space is limited.
 
 | Task | Header context |
 | --- | --- |
 | Tenant settings, model providers, connections, new project | Tenant · acme |
-| MCP servers, new agent | Project · acme-development |
-| Add a skill or MCP server to an agent, create a trigger | Project on the right, target agent below the title |
+| MCP servers, new agent | Folder icon and acme-development |
+| Add a skill or MCP server to an agent, create a trigger | Folder icon and project name on the right, target agent below the title |
 | Software updates | No tenant or project |
 
 Use the scope of the operation. Creating a project belongs to the tenant even when another project is open. Avoid repeating scope in the form or adding a generic heading like **Server details** above self-explanatory fields.
