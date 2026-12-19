@@ -32,8 +32,8 @@ Use sentence case. Place **Cancel** to the left of the primary action. Give dest
 ### Action placement
 
 - **Full pages** — Keep a fixed toolbar above the scrolling content. Back and breadcrumbs go on the left. Keep the primary action visible at the far right. On detail pages, group secondary and destructive actions in a **⋯** menu immediately to its left.
-- **Lists, details and forms** — Use the same spot for **+ Add** on lists, **Edit** on details and **Create**, **Save** or **Delete** on forms and confirmations. Show progress and prevent duplicate submissions.
-- **Sections** — Put actions that affect only one section beside its heading. Keep row actions with their item.
+- **Lists, details and forms** — Use the same spot for **+ Add** on lists, **Edit** on details and **Create**, **Save** or **Delete** on forms and confirmations. Pair **Save** with **Cancel** for unsaved edits. Cancel discards local changes and leaves the editor. Show progress and prevent duplicate submissions.
+- **Sections** — Put actions that affect only one section beside its heading. Keep row actions with their item. Place expand and collapse controls beside the field heading.
 - **Dialogs** — Reserve the header for title, scope and close. Right-align confirmation actions at the bottom.
 
 ### Headings

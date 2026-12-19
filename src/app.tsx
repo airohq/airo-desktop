@@ -898,8 +898,11 @@ function WorkspaceView({
                     await load(agent, true);
                   })
                 }
-                back={() => {
-                  if (dirty && !confirm("Discard unsaved settings?")) return;
+                cancel={() => {
+                  if (failedUpdate?.kind === "instruction") {
+                    setFailedUpdate(undefined);
+                    warn("");
+                  }
                   setModel(undefined);
                   edit(selected.prompt ?? "");
                   manage(false);

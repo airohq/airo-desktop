@@ -749,6 +749,20 @@ test(
     assert.equal(await provider.inputValue(), "Anthropic");
     assert.equal(await model.inputValue(), "fast");
     await provider.selectOption("OpenAI");
+    await prompt.fill("Temporary edit");
+    const toolbar = p.locator(".editor .page-toolbar");
+    await toolbar.getByRole("button", { name: "Save", exact: true }).waitFor();
+    await toolbar.getByRole("button", { name: "Cancel" }).click();
+    await p.getByPlaceholder("Message demo").waitFor();
+    await click("Agent settings");
+    assert.equal(await prompt.innerText(), "Be helpful");
+    assert.equal(await provider.inputValue(), "Anthropic");
+    assert.equal(await model.inputValue(), "fast");
+    assert.equal(
+      await toolbar.getByRole("button", { name: "Cancel" }).count(),
+      0,
+    );
+    await provider.selectOption("OpenAI");
     assert.deepEqual(await model.locator("option").allTextContents(), [
       "gpt-large · large",
       "gpt-mini · mini",
@@ -761,7 +775,8 @@ test(
       "mini",
     );
     assert.equal(await prompt.innerText(), "Be helpful");
-    await click("Full page");
+    const instructionHeading = p.locator(".instruction-heading");
+    await instructionHeading.getByRole("button", { name: "Full page" }).click();
     assert.equal(await p.locator("main > aside").first().isVisible(), false);
     await prompt.focus();
     await prompt.press("ControlOrMeta+a");
@@ -801,7 +816,10 @@ test(
       await p.emulateMedia({ colorScheme: "light" });
       await p.screenshot({ path: "/tmp/airo-md.png", scale: "css" });
     }
-    await click("Exit full page");
+    await toolbar.getByRole("button", { name: "Cancel" }).waitFor();
+    await instructionHeading
+      .getByRole("button", { name: "Exit full page" })
+      .click();
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
     assert.equal(await button("Add").isDisabled(), true);
     await tab("General");

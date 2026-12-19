@@ -3,8 +3,6 @@ import {
   ArrowLeft,
   Check,
   LoaderCircle,
-  Maximize2,
-  Minimize2,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -274,7 +272,7 @@ type EditorProps = Identity &
     prompt: string;
     edit: (value: string) => void;
     save: () => void;
-    back: () => void;
+    cancel: () => void;
   };
 export function AgentSettings({
   agent,
@@ -290,13 +288,16 @@ export function AgentSettings({
   pending,
   failed,
   openMcp,
-  back,
+  cancel,
 }: EditorProps) {
   const controls = { add, remove, pending };
   const [index, select] = useState(0);
   const [expanded, expand] = useState(false);
   const dirty =
     agent.prompt !== null && (agent.prompt !== prompt || agent.model !== model);
+  function back() {
+    if (!dirty || confirm("Discard unsaved settings?")) cancel();
+  }
   const canSave =
     index === 0 &&
     dirty &&
@@ -340,16 +341,9 @@ export function AgentSettings({
         )}
         {(agent.prompt !== null || pending || failed) && (
           <div className="page-actions">
-            {current === "instruction" && (
-              <Button
-                disabled={!!pending}
-                size="icon-sm"
-                variant="ghost"
-                aria-label={expanded ? "Exit full page" : "Full page"}
-                title={expanded ? "Exit full page" : "Full page"}
-                onClick={() => expand(!expanded)}
-              >
-                {expanded ? <Minimize2 /> : <Maximize2 />}
+            {index === 0 && dirty && !pending && (
+              <Button size="sm" variant="ghost" onClick={cancel}>
+                Cancel
               </Button>
             )}
             <div className="save-state" role="status" aria-live="polite">
@@ -431,16 +425,21 @@ export function AgentSettings({
             >
               {current === "instruction" ? (
                 <>
-                  {" "}
                   {!expanded && (
                     <ModelFields
                       models={models}
                       value={model}
                       change={changeModel}
                     />
-                  )}{" "}
+                  )}
                   <React.Suspense fallback={null}>
-                    <Instruction key={agent.name} value={prompt} edit={edit} />
+                    <Instruction
+                      key={agent.name}
+                      value={prompt}
+                      edit={edit}
+                      expanded={expanded}
+                      toggleExpanded={() => expand(!expanded)}
+                    />
                   </React.Suspense>
                 </>
               ) : (

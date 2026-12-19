@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { Button } from "./ui/button";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Markdown as MarkdownExtension } from "@tiptap/markdown";
@@ -21,7 +23,11 @@ const InlineImage = Image.extend({
 export function Instruction({
   value,
   edit,
+  expanded,
+  toggleExpanded,
 }: {
+  expanded: boolean;
+  toggleExpanded: () => void;
   value: string;
   edit: (value: string) => void;
 }) {
@@ -73,7 +79,18 @@ export function Instruction({
   }, [value, editor]);
   return (
     <div className="instruction">
-      <h2>Instruction</h2>
+      <div className="instruction-heading">
+        <h2>Instruction</h2>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={expanded ? "Exit full page" : "Full page"}
+          title={expanded ? "Exit full page" : "Full page"}
+          onClick={toggleExpanded}
+        >
+          {expanded ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+      </div>
       <EditorContent editor={editor} />
     </div>
   );

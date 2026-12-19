@@ -1182,17 +1182,22 @@ dialog .error {
   min-height: 290px;
 }
 .instruction,
-.instruction > div {
+.instruction > div:not(.instruction-heading) {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
 }
-.instruction > h2 {
+.instruction-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: var(--muted);
   font-size: 14px;
+  margin-bottom: 8px;
+}
+.instruction-heading h2 {
   font-weight: 400;
-  margin-bottom: 16px;
 }
 .instruction .tiptap {
   flex: 1;
