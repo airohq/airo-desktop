@@ -30,6 +30,9 @@ test(
           },
           developer: {},
           reviewer: {},
+          ...Object.fromEntries(
+            Array.from({ length: 10 }, (_, i) => ["helper-" + i, {}]),
+          ),
           "adlc-github-airohq-connection-operator-security-auditor-42e34d": {},
           "adlc-github-airohq-airo-cli-dependency-updater-42e34d": {},
         },
@@ -315,10 +318,6 @@ test(
       position.y + position.height <=
         (await button("Account and tenant").boundingBox()).y,
     );
-    await list.evaluate((el) => {
-      el.firstElementChild.style.minHeight = "800px";
-      el.scrollTop = 0;
-    });
     const checkFades = (top, bottom) =>
       p.waitForFunction(
         ([top, bottom]) => {
@@ -330,16 +329,31 @@ test(
         },
         [top, bottom],
       );
-    await checkFades("0px", "20px");
-    await list.evaluate((el) => (el.scrollTop = 200));
-    await checkFades("20px", "20px");
-    assert.deepEqual(await launchServers.boundingBox(), position);
-    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await checkFades("20px", "0px");
-    await list.evaluate((el) => {
-      el.scrollTop = 0;
-      el.firstElementChild.style.minHeight = "";
+    await checkFades("0px", "56px");
+    // Align the bottom edge with a row and check that its label is in the fade.
+    const labelInset = await list.evaluate((el) => {
+      const row = el.querySelectorAll(".row")[3];
+      const bounds = row.getBoundingClientRect();
+      el.style.maxHeight =
+        bounds.bottom - el.getBoundingClientRect().top + "px";
+      const label = row.querySelector("strong").getBoundingClientRect();
+      return el.getBoundingClientRect().bottom - (label.top + label.height / 2);
     });
+    assert.ok(labelInset > 0 && labelInset < 56);
+    await checkFades("0px", "56px");
+    await list.evaluate((el) => {
+      el.style.maxHeight = "";
+      el.scrollTop = 200;
+    });
+    await checkFades("56px", "56px");
+    assert.deepEqual(await launchServers.boundingBox(), position);
+    await list.evaluate(
+      (el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 8),
+    );
+    await checkFades("56px", "56px");
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await checkFades("56px", "0px");
+    await list.evaluate((el) => (el.scrollTop = 0));
 
     assert.equal(
       await p.getByRole("button", { name: "Refresh workspace" }).count(),

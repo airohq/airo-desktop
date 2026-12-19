@@ -186,8 +186,8 @@ function Accounts({ enter }: { enter: (w: Workspace) => void }) {
 function observeListFades(list: HTMLDivElement) {
   function updateFades() {
     const remaining = list.scrollHeight - list.clientHeight - list.scrollTop;
-    const fade = (distance: number) =>
-      Math.max(0, Math.min(20, distance)) + "px";
+    // Cover a full agent row even when only a few pixels are offscreen.
+    const fade = (distance: number) => (distance > 0.5 ? "56px" : "0px");
     list.style.setProperty("--fade-top", fade(list.scrollTop));
     list.style.setProperty("--fade-bottom", fade(remaining));
   }
