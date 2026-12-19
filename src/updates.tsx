@@ -1,3 +1,4 @@
+import { DialogHeader, Field } from "./ui/dialog";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDownCircle, RotateCw, RefreshCw } from "lucide-react";
 import { Button } from "./ui/button";
@@ -78,12 +79,14 @@ export function useUpdates({
     busy,
     show: () => show(true),
     dialog: (
-      <dialog ref={dialog} aria-labelledby="update-heading" onCancel={close}>
+      <dialog ref={dialog} aria-label={title} onCancel={close}>
+        <DialogHeader
+          title={title}
+          icon={<Icon />}
+          onClose={close}
+          disabled={status === "installing"}
+        />
         <fieldset>
-          <h2 className="dialog-title" id="update-heading" role="status">
-            <Icon />
-            {title}
-          </h2>
           <p>
             Installed version {current}
             {version && (
@@ -100,8 +103,14 @@ export function useUpdates({
                 : "This development build opens a disk image for manual installation. macOS may ask you to approve the app."}
             </p>
           )}
-          <label>
-            Update channel
+          <Field
+            label="Update channel"
+            help={
+              channel === "dev"
+                ? "Get builds from every merge. Features may change or break."
+                : "Only stable releases. Switching back waits for a newer stable version."
+            }
+          >
             <select
               className="rounded-md border p-2"
               value={channel}
@@ -115,12 +124,7 @@ export function useUpdates({
               <option value="stable">Stable</option>
               <option value="dev">Development</option>
             </select>
-          </label>
-          <p className="hint">
-            {channel === "dev"
-              ? "Get builds from every merge. Features may change or break."
-              : "Only stable releases. Switching back waits for a newer stable version."}
-          </p>
+          </Field>
           <label className="update-check">
             <input
               type="checkbox"

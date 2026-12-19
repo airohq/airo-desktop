@@ -1,9 +1,10 @@
+import { Field } from "./ui/dialog";
 import { useState } from "react";
 import type { McpList, ManagedMcp, McpTool, Scope } from "./api";
 import { ResourceDialog } from "./resource-dialog";
 import { Button } from "./ui/button";
 import { ChevronDown, Search, ListChecks } from "lucide-react";
-import { ResourceList, useWatchedList } from "./resource-list";
+import { ResourceList, useWatchedList, type Edit } from "./resource-list";
 
 const selectionRequired = "Select at least one tool or choose Allow all.";
 
@@ -90,7 +91,7 @@ function ToolPicker({
         </div>
       ) : (
         <>
-          <p className="text-(--muted)">
+          <p className="field-help">
             Only checked tools are allowed. New tools stay off.
           </p>
           {[...enabled].map((name) => (
@@ -200,15 +201,7 @@ function ToolPicker({
   );
 }
 
-function McpFields({
-  data,
-  item,
-  project,
-}: {
-  data: McpList;
-  item?: ManagedMcp;
-  project: string;
-}) {
+function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
   const [selected, select] = useState(
     item?.connection ?? data.connections[0]?.name ?? "",
   );
@@ -216,8 +209,6 @@ function McpFields({
   return (
     <div className="mcp-fields">
       <div className="mcp-details">
-        <h2>Server details</h2>
-        <p className="text-(--muted)">Project · {project}</p>
         <label>
           Server name
           <input
@@ -242,21 +233,16 @@ function McpFields({
             ))}
           </select>
         </label>
-        <label>
-          Allowed resources
+        <Field
+          label="Allowed resources"
+          help="Separate names with commas. Leave blank for all resources. Limits can block agents or people if the connector doesn’t support them."
+        >
           <input
             name="resources"
             defaultValue={item?.resources.join(", ")}
             placeholder="owner/repository"
           />
-        </label>
-        <p className="text-(--muted)">
-          Separate names with commas. Leave blank for all resources.
-        </p>
-        <p className="text-(--muted)">
-          Resource limits can block access for agents or people if the connector
-          doesn’t support them.
-        </p>
+        </Field>
       </div>
       <ToolPicker
         key={selected}
@@ -285,19 +271,34 @@ export function McpDialog({
   onClose: () => void;
   onServers: (names: string[]) => void;
 }) {
+  const [edit, setEdit] = useState<Edit<ManagedMcp>>();
+  const title = edit
+    ? {
+        create: "New MCP server",
+        edit: "Edit MCP server",
+        delete: "Delete MCP server",
+      }[edit.kind]
+    : "MCP servers";
   const [busy, setBusy] = useState("");
   const list = useWatchedList({ op: "listMcps", scope }, (data) =>
     onServers(data.items.map((s) => s.name)),
   );
   return (
-    <ResourceDialog compact title="MCP servers" busy={busy} onClose={onClose}>
+    <ResourceDialog
+      compact
+      title={title}
+      scope={{ kind: "Project", name: scope.project }}
+      busy={busy}
+      onClose={onClose}
+    >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ResourceList<ManagedMcp, McpList>
           busy={busy}
           setBusy={setBusy}
           noun="MCP server"
           editable
-          description={"Project · " + scope.project}
+          edit={edit}
+          setEdit={setEdit}
           {...list}
           canAdd={(data) =>
             data.connections.length ? "" : "Add a tenant connection first."
@@ -323,11 +324,7 @@ export function McpDialog({
             </>
           )}
           fields={(data, item) => (
-            <McpFields
-              data={list.data ?? data}
-              item={item}
-              project={scope.project}
-            />
+            <McpFields data={list.data ?? data} item={item} />
           )}
           warning={
             "Agents using this server in " +

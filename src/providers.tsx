@@ -1,3 +1,4 @@
+import { Field, FormActions } from "./ui/dialog";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { Provider, ProviderAction } from "./api";
@@ -89,7 +90,15 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
       >
         <fieldset disabled={!!busy}>
           <ListHeading
-            title="Model providers"
+            title={
+              edit?.kind === "create"
+                ? "New model provider"
+                : edit?.kind === "delete"
+                  ? "Delete model provider"
+                  : edit?.kind === "key"
+                    ? "Set API key"
+                    : "Model providers"
+            }
             description="Shared by all projects in this tenant."
             disabled={!items}
             add={edit ? undefined : () => navigate({ kind: "create" })}
@@ -148,8 +157,10 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
             <>
               {edit.kind === "create" ? (
                 <>
-                  <label>
-                    Provider name
+                  <Field
+                    label="Provider name"
+                    help={`Airo adds the ${scope.tenant}- prefix automatically.`}
+                  >
                     <input
                       autoFocus
                       name="name"
@@ -157,7 +168,7 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
                       pattern="[a-z0-9][a-z0-9\-]*"
                       placeholder="production"
                     />
-                  </label>
+                  </Field>
                   <label>
                     Provider type
                     <select
@@ -202,12 +213,10 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
                     </p>
                   ) : (
                     <>
-                      <p>
-                        This key replaces any existing key for this provider
-                        across all projects.
-                      </p>
-                      <label>
-                        API key
+                      <Field
+                        label="API key"
+                        help="Saving replaces the existing key for every project in this tenant."
+                      >
                         <input
                           autoFocus
                           type="password"
@@ -215,33 +224,21 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
                           name="apiKey"
                           required
                         />
-                      </label>
+                      </Field>
                     </>
                   )}
                 </>
               )}
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  data-cancel
-                  onClick={() => navigate()}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className={
-                    edit.kind === "delete" ? "bg-red-700 hover:bg-red-800" : ""
-                  }
-                >
-                  {edit.kind === "delete"
-                    ? "Delete provider"
+              <FormActions
+                action={
+                  edit.kind === "delete"
+                    ? "Delete"
                     : edit.kind === "key"
-                      ? "Save key"
-                      : "Create provider"}
-                </Button>
-              </div>
+                      ? "Save"
+                      : "Create"
+                }
+                cancel={() => navigate()}
+              />
             </>
           )}
         </fieldset>

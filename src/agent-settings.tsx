@@ -80,7 +80,7 @@ function TriggerDetails({ t }: { t: Trigger }) {
 export const additions = {
   skill: { label: "Add skill", Icon: BookOpen },
   mcp: { label: "Add MCP server", Icon: Plug },
-  trigger: { label: "Add trigger", Icon: Zap },
+  trigger: { label: "New trigger", Icon: Zap },
 };
 export type ItemKind = keyof typeof additions;
 type Controls = {

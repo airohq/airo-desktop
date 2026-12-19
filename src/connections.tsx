@@ -1,8 +1,9 @@
+import { Field } from "./ui/dialog";
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { ConnectionList, ManagedConnection } from "./api";
 import type { SettingsPage } from "./tenant-settings";
-import { ResourceList, useWatchedList } from "./resource-list";
+import { ResourceList, useWatchedList, type Edit } from "./resource-list";
 import { Button } from "./ui/button";
 
 function ConnectionFields({
@@ -15,8 +16,7 @@ function ConnectionFields({
   const [selected, select] = useState(connectors[0]);
   return (
     <>
-      <label>
-        Connector
+      <Field label="Connector" help={selected.description}>
         <select
           name="connector"
           onChange={(e) => select(connectors[e.target.selectedIndex])}
@@ -25,10 +25,7 @@ function ConnectionFields({
             <option key={c.name}>{c.name}</option>
           ))}
         </select>
-      </label>
-      {selected.description && (
-        <p className="text-(--muted)">{selected.description}</p>
-      )}
+      </Field>
       <label>
         Connection name
         <input
@@ -39,14 +36,12 @@ function ConnectionFields({
         />
       </label>
       {selected.type === "cloudevents" && (
-        <label>
-          Token secret name
-          <input
-            name="tokenSecret"
-            required
-            placeholder="Secret created by your platform administrator"
-          />
-        </label>
+        <Field
+          label="Token secret name"
+          help="Use the name of the secret your platform administrator created."
+        >
+          <input name="tokenSecret" required />
+        </Field>
       )}
       {selected.type === "slack" && (
         <label>
@@ -58,10 +53,13 @@ function ConnectionFields({
   );
 }
 export function Connections({ scope, ...props }: SettingsPage) {
+  const [edit, setEdit] = useState<Edit<ManagedConnection>>();
   const list = useWatchedList({ op: "listConnections", scope });
   return (
     <ResourceList<ManagedConnection, ConnectionList>
       {...props}
+      edit={edit}
+      setEdit={setEdit}
       title="Connections"
       noun="connection"
       description="Shared by all projects in this tenant."

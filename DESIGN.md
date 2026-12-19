@@ -1,11 +1,55 @@
-# Desktop architecture
+# Airo Desktop design
+
+## Architecture
 
 Prefer Kubernetes-native APIs, standard A2A and established protocols. Keep Airo-specific logic small and isolated. Before introducing a custom API, check whether a Kubernetes resource, status condition, watch or A2A operation already expresses it.
 
-## Boundaries
+### Boundaries
 
 - Electron main owns kubeconfig, network connections and credentials. The sandboxed renderer receives typed application data and requests specific actions. Never expose a general HTTP client, command runner or token to the renderer.
 - Use Kubernetes contexts, namespaces and CRDs directly. Keep tenant metadata, resource versions, default selection annotations and project gateway discovery in the platform adapter. Use optimistic concurrency for edits. Watch resources and relist when a watch expires.
 - Use the A2A 1.0 JSON-RPC binding for chat, history and cancellation. Keep kagent metadata interpretation at the boundary. Only display provider-supplied thought summaries marked as such. Tool arguments and credentials do not belong in activity indicators.
 - Desktop and the terminal are independent clients. Avoid parsing CLI output or implementing shell workflows. Use the existing trusted kubeconfig and its credential plugin, currently installed by `airo login`. Desktop sign-in, token storage and refresh are deferred to a separate design.
 - Keep interoperability tests at the protocol boundary. Test writes against disposable fixtures and use read-only checks for existing workspaces.
+
+## Interface conventions
+
+### Actions
+
+Use the shortest verb that makes the outcome clear in context. A dialog titled **New MCP server** already identifies the object, so the primary button says **Create**. Keep the object in a standalone command such as **New project** or **Rotate key** when the verb alone would be ambiguous. This follows [Apple’s guidance on succinct action labels](https://developer.apple.com/design/human-interface-guidelines/alerts).
+
+| Situation | Example | Button |
+| --- | --- | --- |
+| Open a list’s entry form | Connections | + Add |
+| Create a resource | New agent, project, provider, connection, MCP server or trigger | Create |
+| Attach an item to an agent | Add skill or Add MCP server | Add |
+| Apply edits | Edit MCP server or Set API key | Save |
+| Confirm removal of a resource | Delete a named connection | Delete |
+| Leave a form without applying changes | Any unsaved form | Cancel |
+
+Use sentence case. Place **Cancel** to the left of the primary action. Give destructive actions a red button, name the affected item in the confirmation and explain the impact. Give icon buttons accessible names that include the target, such as **Delete acme-support**. Use specific verbs for distinct outcomes such as **Install**, **Retry** and **Restart now**.
+
+### Dialog headers and scope
+
+Place the task title on the left. On the right, show the scope icon, kind and name immediately before the close button. Keep this context visible when the dialog moves between list, create, edit and delete views. Show the full name on hover when space is limited.
+
+| Task | Header context |
+| --- | --- |
+| Tenant settings, model providers, connections, new project | Tenant · acme |
+| MCP servers, new agent | Project · acme-development |
+| Add a skill or MCP server to an agent, create a trigger | Project on the right, target agent below the title |
+| Software updates | No tenant or project |
+
+Use the scope of the operation. Creating a project belongs to the tenant even when another project is open. Avoid repeating scope in the form or adding a generic heading like **Server details** above self-explanatory fields.
+
+### Fields and help
+
+Keep a visible label above each control. Put optional guidance directly below the field in 12px regular, muted text with a 5px gap. Use normal text alignment and baseline. Keep examples in placeholders and leave essential instructions visible after typing. Associate help with the control using `aria-describedby` so it supplements the accessible name.
+
+For example, the **Allowed resources** field can show `owner/repository` as a placeholder and “Separate names with commas. Leave blank for all resources.” underneath. Keep errors and destructive consequences prominent and separate from routine hints.
+
+### Lists and implementation
+
+Use bordered lists with row dividers and a top-right **+ Add** action. Keep project MCP servers accessible above the account in the sidebar. Use Kubernetes watches for live data, preserve in-progress edits and keep the agent list independently scrollable.
+
+Use `DialogHeader`, `FormActions` and `Field` from [src/ui/dialog.tsx](src/ui/dialog.tsx). Use [ResourceDialog](src/resource-dialog.tsx) for resource management. Check light and dark appearances, long names, the minimum window size, keyboard navigation and Escape.

@@ -1,15 +1,17 @@
+import { DialogHeader, type DialogScope } from "./ui/dialog";
 import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
 import { Button } from "./ui/button";
 
 export function ResourceDialog({
   title,
+  scope,
   compact,
   busy,
   onClose,
   children,
 }: {
   title: string;
+  scope: DialogScope;
   compact?: boolean;
   busy: string;
   onClose: () => void;
@@ -33,18 +35,12 @@ export function ResourceDialog({
       }}
     >
       <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between border-b px-6 py-3">
-          <h1>{title}</h1>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={"Close " + title}
-            disabled={!!busy}
-            onClick={() => dialog.current?.close()}
-          >
-            <X />
-          </Button>
-        </div>
+        <DialogHeader
+          title={title}
+          scope={scope}
+          disabled={!!busy}
+          onClose={() => dialog.current?.close()}
+        />
         {children}
         {busy && (
           <div

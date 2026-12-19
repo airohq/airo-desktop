@@ -42,7 +42,7 @@ Click the + button beside search, enter a name and instructions, and optionally 
 
 In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
 
-In settings, choose **Add** under **Knowledge** for skills, **Access** for MCP servers or **Routines** for triggers. Fill in the dialog and choose **Add**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
+In settings, choose **Add** under **Knowledge** for skills, **Access** for MCP servers or **Routines** for triggers. Choose **Add** to attach a skill or an MCP server. For a new trigger, complete the form and choose **Create**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 
 For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list.
 

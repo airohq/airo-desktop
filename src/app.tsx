@@ -1,3 +1,4 @@
+import { DialogHeader, Field, FormActions } from "./ui/dialog";
 import { McpDialog } from "./mcps";
 import { MarkdownText } from "./markdown-text";
 import { ModelFields } from "./model-fields";
@@ -24,7 +25,6 @@ import {
   Sparkles,
   Square,
   History,
-  Folder,
   LoaderCircle,
   Plus,
   Search,
@@ -630,6 +630,12 @@ function WorkspaceView({
     form && form !== "agent" && form !== "project"
       ? additions[form]
       : undefined;
+  const formTitle = addition?.label ?? "New " + form;
+  function cancelForm() {
+    dialog.current?.close();
+    setForm(undefined);
+    warn("");
+  }
   const availableServers = w.servers.filter(
     (name) => !selected?.servers.includes(name),
   );
@@ -1070,6 +1076,8 @@ function WorkspaceView({
         />
       )}
       <dialog
+        className="workspace-dialog"
+        aria-label={form ? formTitle : undefined}
         ref={dialog}
         onCancel={(e) => {
           if (busy) e.preventDefault();
@@ -1081,27 +1089,24 @@ function WorkspaceView({
       >
         {form && (
           <>
+            <DialogHeader
+              title={formTitle}
+              agent={addition ? agent : undefined}
+              scope={
+                form === "project"
+                  ? { kind: "Tenant", name: scope.tenant }
+                  : { kind: "Project", name: scope.project }
+              }
+              onClose={cancelForm}
+              disabled={!!busy}
+            />
             <form onSubmit={create}>
               <fieldset disabled={!!busy}>
-                <div className="dialog-title">
-                  {addition ? (
-                    <addition.Icon />
-                  ) : form === "agent" ? (
-                    <Avatar />
-                  ) : (
-                    <Folder />
-                  )}
-                  <h1>{addition?.label ?? "New " + form}</h1>
-                </div>
-                {form === "trigger" && (
-                  <p className="hint break-all">
-                    Send events to <strong>{agent}</strong>
-                  </p>
-                )}
                 {form === "skill" ? (
                   <label>
                     Skill source
                     <input
+                      autoFocus
                       name="name"
                       required
                       pattern=".*\S.*"
@@ -1133,6 +1138,7 @@ function WorkspaceView({
                   <label>
                     Name
                     <input
+                      autoFocus
                       name="name"
                       required
                       pattern="[a-z0-9][a-z0-9.\-]*"
@@ -1151,29 +1157,20 @@ function WorkspaceView({
                       Instruction
                       <textarea name="prompt" required />
                     </label>
-                    <input
-                      name="harness"
-                      placeholder="Harness (project default)"
-                    />
+                    <Field
+                      label="Harness (optional)"
+                      help="Leave blank to use the project default."
+                    >
+                      <input name="harness" />
+                    </Field>
                     <ModelFields models={w.models} />
                   </>
                 )}
-                <div className="flex gap-2 justify-end">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      dialog.current?.close();
-                      setForm(undefined);
-                      warn("");
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button disabled={form === "mcp" && !availableServers.length}>
-                    {addition ? "Add" : "Create"}
-                  </Button>
-                </div>
+                <FormActions
+                  action={form === "skill" || form === "mcp" ? "Add" : "Create"}
+                  cancel={cancelForm}
+                  disabled={form === "mcp" && !availableServers.length}
+                />
               </fieldset>
             </form>
             {notice}

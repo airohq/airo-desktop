@@ -1,3 +1,4 @@
+import { FormActions } from "./ui/dialog";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
@@ -32,7 +33,7 @@ export function ListHeading({
   disabled,
 }: {
   title?: string;
-  description: string;
+  description?: string;
   add?: () => void;
   disabled: boolean;
 }) {
@@ -40,7 +41,7 @@ export function ListHeading({
     <div className="flex items-start justify-between gap-3">
       <div>
         {title && <h1>{title}</h1>}
-        <p className="text-(--muted)">{description}</p>
+        {description && <p className="text-(--muted)">{description}</p>}
       </div>
       {add && (
         <Button
@@ -73,10 +74,12 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   warning,
   canAdd,
   editable,
+  edit,
+  setEdit,
 }: Pick<SettingsPage, "busy" | "setBusy"> & {
   title?: string;
   noun: string;
-  description: string;
+  description?: string;
   data?: D;
   watchError: string;
   details: (item: T) => ReactNode;
@@ -86,9 +89,10 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   warning: string;
   canAdd: (data: D) => string;
   editable?: boolean;
+  edit?: Edit<T>;
+  setEdit: (edit?: Edit<T>) => void;
 }) {
   const [options, setOptions] = useState<D>();
-  const [edit, setEdit] = useState<Edit<T>>();
   const [error, setError] = useState("");
   function navigate(next?: Edit<T>) {
     setOptions(next ? data : undefined);
@@ -122,9 +126,9 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
       }}
     >
       <fieldset disabled={!!busy}>
-        {(!edit || title || edit.kind === "delete") && (
+        {(!edit || title) && (
           <ListHeading
-            title={title}
+            title={edit?.kind === "create" ? "New " + noun : title}
             description={description}
             disabled={!data || !!reason}
             add={edit ? undefined : () => navigate({ kind: "create" })}
@@ -140,28 +144,16 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
             ) : (
               fields(options, edit.kind === "edit" ? edit.item : undefined)
             )}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                data-cancel
-                onClick={() => navigate()}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                className={
-                  edit.kind === "delete" ? "bg-red-700 hover:bg-red-800" : ""
-                }
-              >
-                {edit.kind === "delete"
-                  ? "Delete " + noun
+            <FormActions
+              action={
+                edit.kind === "delete"
+                  ? "Delete"
                   : edit.kind === "create"
-                    ? "Create " + noun
-                    : "Save changes"}
-              </Button>
-            </div>
+                    ? "Create"
+                    : "Save"
+              }
+              cancel={() => navigate()}
+            />
           </>
         ) : (
           <>

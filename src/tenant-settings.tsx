@@ -1,7 +1,7 @@
 import { ResourceDialog } from "./resource-dialog";
 import { Connections } from "./connections";
 import { useState } from "react";
-import { Blocks, Building2, Cable } from "lucide-react";
+import { Blocks, Cable } from "lucide-react";
 import type { TenantScope } from "./api";
 import { Button } from "./ui/button";
 import { Providers } from "./providers";
@@ -27,16 +27,17 @@ export function TenantSettings({
   const [page, select] = useState(pages[0]);
   const [busy, setBusy] = useState("");
   return (
-    <ResourceDialog title="Tenant settings" busy={busy} onClose={onClose}>
+    <ResourceDialog
+      title="Tenant settings"
+      scope={{ kind: "Tenant", name: scope.tenant }}
+      busy={busy}
+      onClose={onClose}
+    >
       <div className="flex min-h-0 flex-1">
         <nav
           className="flex w-56 shrink-0 flex-col gap-1 border-r bg-(--side) p-3"
           aria-label="Tenant settings"
         >
-          <h3 className="px-3 py-2 text-(--muted)">
-            <Building2 className="shrink-0" />
-            {scope.tenant}
-          </h3>
           {pages.map((item) => (
             <Button
               key={item.title}

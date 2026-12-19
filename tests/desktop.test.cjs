@@ -120,6 +120,10 @@ test(
     await click("Account and tenant");
     await click("Tenant settings…");
     const settingsDialog = p.getByRole("dialog", { name: "Tenant settings" });
+    await settingsDialog
+      .locator(".dialog-header")
+      .getByText("Tenant · acme")
+      .waitFor();
     await settingsDialog.getByText("No model providers yet").waitFor();
     assert.equal(await button("Refresh").count(), 0);
     await click("Add");
@@ -130,10 +134,10 @@ test(
     await settingsDialog
       .getByLabel("HTTPS base URL")
       .fill("https://example.com/v1");
-    await click("Create provider");
+    await click("Create");
     await click("Set API key");
     await settingsDialog.getByLabel("API key").fill("fixture-key");
-    await click("Save key");
+    await click("Save");
     await settingsDialog.getByText(/Ready · 2 models/).waitFor();
     fixture.update("/apis/models.airohq.dev/v1alpha1/providers", (state) => {
       state.provider.status.modelCount = 3;
@@ -143,13 +147,13 @@ test(
     assert.equal(await settingsDialog.getByLabel("API key").inputValue(), "");
     await click("Cancel");
     await click("Delete acme-demo");
-    await click("Delete provider");
+    await click("Delete");
     await settingsDialog.getByText("No model providers yet").waitFor();
     await click("Connections");
     await click("Add");
     await settingsDialog.getByLabel("Connection name").fill("support");
     await settingsDialog.getByLabel("Slack workspace ID").fill("T123");
-    await click("Create connection");
+    await click("Create");
     await settingsDialog.getByText("install.example.org").waitFor();
     fixture.update("/apis/airohq.dev/v1alpha1/connections", (state) => {
       state.connection.status = {
@@ -169,15 +173,34 @@ test(
     await click("Delete acme-support");
     await p.keyboard.press("Escape");
     await click("Delete acme-support");
-    await click("Delete connection");
+    await click("Delete");
     await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
     await button("Delete acme-support").waitFor({ state: "detached" });
     assert.equal(await settingsDialog.getByText("MCP servers").count(), 0);
     await click("Close Tenant settings");
-    const serverDialog = p.getByRole("dialog", { name: "MCP servers" });
+    const serverDialog = p.getByRole("dialog", { name: /MCP servers?$/ });
     await click("MCP servers");
-    await serverDialog.getByText(/Project · acme-development/).waitFor();
+    await serverDialog
+      .locator(".dialog-header")
+      .getByText("Project · acme-development")
+      .waitFor();
     await click("Add");
+    await serverDialog
+      .getByRole("heading", { name: "New MCP server" })
+      .waitFor();
+    assert.equal(await serverDialog.getByText("Server details").count(), 0);
+    const allowedResources = serverDialog.getByRole("textbox", {
+      name: "Allowed resources",
+      exact: true,
+    });
+    assert.match(
+      await allowedResources.evaluate(
+        (el) =>
+          document.getElementById(el.getAttribute("aria-describedby"))
+            .innerText,
+      ),
+      /Separate names with commas/,
+    );
     await serverDialog.getByLabel("Server name").fill("issues");
     await serverDialog
       .getByRole("combobox", { name: "Connection" })
@@ -192,7 +215,7 @@ test(
       name: "Search tools",
     });
     assert.ok(await selectedTools.isChecked());
-    await click("Create MCP server");
+    await click("Create");
     assert.match(
       await searchTools.evaluate((el) => el.validationMessage),
       /Select at least/,
@@ -236,7 +259,7 @@ test(
     await selectedTools.check();
     assert.ok(await tool("read").isChecked());
     await serverDialog.getByLabel("Allowed resources").fill("team/repo");
-    await click("Create MCP server");
+    await click("Create");
     await serverDialog.getByText("Tools · list, read").waitFor();
     fixture.update(
       "/apis/mcp.airohq.dev/v1alpha1/namespaces/acme-development/mcps",
@@ -258,10 +281,10 @@ test(
     await click("Add by name");
     assert.ok(await tool("custom_action").isChecked());
     await tool("custom_action").uncheck();
-    await click("Save changes");
+    await click("Save");
     await serverDialog.getByText("Tools · read", { exact: true }).waitFor();
     await click("Delete issues");
-    await click("Delete MCP server");
+    await click("Delete");
     await serverDialog.getByText("github", { exact: true }).waitFor();
     await button("Delete issues").waitFor({ state: "detached" });
     await click("Edit");
@@ -476,14 +499,22 @@ test(
     await triggers.getByText("slack-mention").waitFor();
     await click("Add");
     const modal = p.locator("dialog");
+    await modal
+      .locator(".dialog-header")
+      .getByText("Agent · assistant")
+      .waitFor();
+    const submitCreate = modal.getByRole("button", {
+      name: "Create",
+      exact: true,
+    });
     const submitAdd = modal.getByRole("button", { name: "Add", exact: true });
     await modal.getByLabel("Name").fill("slack-mention");
     await modal.getByLabel("Event").selectOption("dm");
     await modal.getByLabel("Replies").selectOption("channel");
-    await submitAdd.click();
+    await submitCreate.click();
     await modal.getByText("Trigger already exists").waitFor();
     await modal.getByLabel("Name").fill("slack-dm");
-    await submitAdd.click();
+    await submitCreate.click();
     await triggers.getByText("slack-dm").waitFor();
     await idle();
     await click("Add");
@@ -494,7 +525,7 @@ test(
     await modal
       .getByLabel("Event filter (CEL)")
       .fill('event.type == "build.failed"');
-    await submitAdd.click();
+    await submitCreate.click();
     await triggers.getByText("ci-events").waitFor();
     await idle();
     p.once("dialog", (d) => d.dismiss());
@@ -597,13 +628,23 @@ test(
         animations: "disabled",
       });
     await click("New project");
+    await modal.locator(".dialog-header").getByText("Tenant · beta").waitFor();
     await p.locator("dialog input").fill("beta-example");
     await click("Create");
     await idle();
     await checkSelection();
     assert.equal(await button("Switch project").innerText(), "beta-example");
     await click("New agent");
+    await modal
+      .locator(".dialog-header")
+      .getByText("Project · beta-example")
+      .waitFor();
     await p.locator("dialog input").first().fill("demo");
+    if (process.env.AIRO_PREVIEW)
+      await modal.screenshot({
+        path: "/tmp/airo-agent-create.png",
+        scale: "css",
+      });
     await p.locator("dialog textarea").fill("Be helpful");
     await modal.getByLabel("Provider").selectOption("Anthropic");
     await click("Create");
@@ -913,6 +954,7 @@ test(
     );
     await p.keyboard.press("Escape");
     await sendUpdate("available");
+    assert.equal(await p.locator("dialog[open] .dialog-scope").count(), 0);
     await click("Later");
     await indicator().waitFor();
     await p.reload();
