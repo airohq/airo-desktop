@@ -100,7 +100,7 @@ function ItemList({
   controls?: Controls;
   dirty?: boolean;
 }) {
-  const { label, Icon } = additions[kind];
+  const { Icon } = additions[kind];
   const { title, items, empty } = {
     skill: { title: "Skills", items: agent.skills, empty: "No skills added" },
     mcp: {
@@ -130,7 +130,7 @@ function ItemList({
             disabled={disabled}
             onClick={() => controls.add(kind)}
           >
-            <Plus /> {label}
+            <Plus /> Add
           </Button>
         )}
       </h3>

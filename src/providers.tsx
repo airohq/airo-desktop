@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import type { Provider, ProviderAction } from "./api";
 import { Button } from "./ui/button";
 
 type Edit = { kind: "create" } | { kind: "key" | "delete"; provider: Provider };
 
+import { ListHeading, useWatchedList } from "./resource-list";
 import type { SettingsPage } from "./tenant-settings";
 export function Providers({ scope, busy, setBusy }: SettingsPage) {
-  const [items, setItems] = useState<Provider[]>();
+  const { data: items, watchError } = useWatchedList({
+    op: "providers",
+    scope,
+  });
   const [edit, setEdit] = useState<Edit>();
   const [type, setType] = useState("OpenAI");
 
@@ -21,29 +25,22 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
     setNotice("");
   }
 
-  async function refresh(
-    change?: Exclude<ProviderAction, { op: "providers" }>,
-  ) {
+  async function save(change: Exclude<ProviderAction, { op: "providers" }>) {
     setError("");
     setNotice("");
     try {
-      if (change) {
-        setBusy(
-          change.op === "deleteProvider" ? "Deleting provider…" : "Saving…",
-        );
-        await window.airo.request(change);
-        setEdit(undefined);
-        setNotice(
-          change.op === "createProvider"
-            ? "Provider created. Set its API key to connect."
-            : change.op === "setupProvider"
-              ? "Key saved. Refresh to check model discovery."
-              : "Provider deleted.",
-        );
-      }
-      setBusy("Loading providers…");
-      setItems(undefined);
-      setItems(await window.airo.request({ op: "providers", scope }));
+      setBusy(
+        change.op === "deleteProvider" ? "Deleting provider…" : "Saving…",
+      );
+      await window.airo.request(change);
+      setEdit(undefined);
+      setNotice(
+        change.op === "createProvider"
+          ? "Provider created. Set its API key to connect."
+          : change.op === "setupProvider"
+            ? "Key saved. Model discovery updates automatically."
+            : "Provider deleted.",
+      );
     } catch (e) {
       setError(
         String(e).replace(
@@ -56,10 +53,6 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
     }
   }
 
-  useEffect(() => {
-    void refresh();
-  }, []);
-
   return (
     <>
       <form
@@ -69,7 +62,7 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
           const data = new FormData(e.currentTarget);
           const field = (key: string) => String(data.get(key) ?? "").trim();
           if (edit.kind === "create")
-            void refresh({
+            void save({
               op: "createProvider",
               scope,
               name: field("name"),
@@ -77,7 +70,7 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
               baseURL: field("baseURL"),
             });
           else if (edit.kind === "delete")
-            void refresh({
+            void save({
               op: "deleteProvider",
               scope,
               provider: edit.provider,
@@ -85,7 +78,7 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
           else {
             const apiKey = field("apiKey");
             e.currentTarget.reset();
-            void refresh({
+            void save({
               op: "setupProvider",
               scope,
               provider: edit.provider,
@@ -95,77 +88,62 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
         }}
       >
         <fieldset disabled={!!busy}>
-          <div>
-            <h1 id="providers-title">Model providers</h1>
-            <p className="text-(--muted)">
-              Shared by all projects in this tenant.
-            </p>
-          </div>
+          <ListHeading
+            title="Model providers"
+            description="Shared by all projects in this tenant."
+            disabled={!items}
+            add={edit ? undefined : () => navigate({ kind: "create" })}
+          />
           {!edit ? (
-            <>
-              <div className="flex justify-between">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void refresh()}
-                >
-                  <RefreshCw />
-                  Refresh
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!items}
-                  onClick={() => navigate({ kind: "create" })}
-                >
-                  <Plus />
-                  Add provider
-                </Button>
-              </div>
+            <div className="summary">
+              {!items && !watchError && <p role="status">Loading…</p>}
               {items?.length === 0 && (
-                <p className="rounded-xl bg-(--side) p-5 text-center">
-                  No model providers yet
-                </p>
+                <p className="hint">No model providers yet</p>
               )}
-              {items?.map((item) => (
-                <div
-                  key={item.uid}
-                  className="flex items-center gap-2 border-t pt-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <h2>{item.name}</h2>
-                    <p className="text-(--muted)">
-                      {item.type} ·{" "}
-                      {item.ready
-                        ? "Ready"
-                        : item.reason === "CredentialsRequired"
-                          ? "API key required"
-                          : item.reason || "Pending"}{" "}
-                      · {item.models} {item.models === 1 ? "model" : "models"}
-                    </p>
-                    {item.baseURL && <small>{item.baseURL}</small>}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate({ kind: "key", provider: item })}
-                  >
-                    {item.ready ? "Rotate key" : "Set API key"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={"Delete " + item.name}
-                    onClick={() => navigate({ kind: "delete", provider: item })}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              ))}
-            </>
+              {!!items?.length && (
+                <ul>
+                  {items.map((item) => (
+                    <li key={item.uid}>
+                      <div className="min-w-0 flex-1">
+                        <h2>{item.name}</h2>
+                        <p className="text-(--muted)">
+                          {item.type} ·{" "}
+                          {item.ready
+                            ? "Ready"
+                            : item.reason === "CredentialsRequired"
+                              ? "API key required"
+                              : item.reason || "Pending"}{" "}
+                          · {item.models}{" "}
+                          {item.models === 1 ? "model" : "models"}
+                        </p>
+                        {item.baseURL && <small>{item.baseURL}</small>}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          navigate({ kind: "key", provider: item })
+                        }
+                      >
+                        {item.ready ? "Rotate key" : "Set API key"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={"Delete " + item.name}
+                        onClick={() =>
+                          navigate({ kind: "delete", provider: item })
+                        }
+                      >
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ) : (
             <>
               {edit.kind === "create" ? (
@@ -268,6 +246,11 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
           )}
         </fieldset>
       </form>
+      {watchError && (
+        <p role="status" className="px-6 pb-5">
+          {watchError}
+        </p>
+      )}
       {notice && (
         <p className="px-6 pb-5" role="status">
           {notice}

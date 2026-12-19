@@ -64,6 +64,7 @@ export type Action =
   | { op: "accounts" }
   | { op: "load"; account?: string }
   | { op: "connections"; scope: Scope }
+  | { op: "servers"; scope: Scope }
   | { op: "agents"; scope: Scope }
   | { op: "switch"; kind: keyof Scope; name: string }
   | { op: "project"; scope: Scope; name: string }
@@ -100,31 +101,41 @@ export type Reply = {
   output: string;
   error: string;
 };
-export type Result<T extends Action> = T extends { op: "listMcps" }
-  ? McpList
-  : T extends { op: "listConnections" }
-    ? ConnectionList
-    : T extends { op: "accounts" }
-      ? Choice
-      : T extends { op: "connections" }
-        ? TriggerConnection[]
-        : T extends { op: "sessions" }
-          ? Session[]
-          : T extends { op: "history" }
-            ? Message[]
-            : T extends { op: "chat" }
-              ? Reply
-              : T extends { op: "load" }
-                ? Workspace
-                : T extends { op: "agents" }
-                  ? Agent[]
-                  : T extends { op: "providers" }
-                    ? Provider[]
-                    : void;
+export type Result<T extends Action> = T extends { op: "servers" }
+  ? string[]
+  : T extends { op: "listMcps" }
+    ? McpList
+    : T extends { op: "listConnections" }
+      ? ConnectionList
+      : T extends { op: "accounts" }
+        ? Choice
+        : T extends { op: "connections" }
+          ? TriggerConnection[]
+          : T extends { op: "sessions" }
+            ? Session[]
+            : T extends { op: "history" }
+              ? Message[]
+              : T extends { op: "chat" }
+                ? Reply
+                : T extends { op: "load" }
+                  ? Workspace
+                  : T extends { op: "agents" }
+                    ? Agent[]
+                    : T extends { op: "providers" }
+                      ? Provider[]
+                      : void;
 export type ChatEvent =
   { thought: string } | { delta: string } | { activity: string };
+export type WatchAction = Extract<
+  Action,
+  { op: "agents" | "providers" | "listConnections" | "listMcps" | "servers" }
+>;
 export interface API {
-  watchAgents(scope: Scope, listener: (agents: Agent[]) => void): () => void;
+  watch<T extends WatchAction>(
+    action: T,
+    listener: (items: Result<T>) => void,
+    onError?: (message: string) => void,
+  ): () => void;
   onChat(listener: (event: ChatEvent) => void): () => void;
   update(command: UpdateCommand): Promise<UpdateState | null>;
   onUpdate(listener: (state: UpdateState | "show") => void): () => void;

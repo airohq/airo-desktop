@@ -141,16 +141,32 @@ async function rpc(state, { id, params, method }, res, save) {
 
 exports.start = async function (file, kubeconfig, t) {
   const load = () => JSON.parse(fs.readFileSync(file, "utf8"));
-  const watches = new Set();
+  const watches = new Map();
+  const revisions = new Map();
+  const revision = (path) => String(revisions.get(path) ?? 1);
+  const event = '{"type":"MODIFIED","object":{}}\n';
+  function changed(path) {
+    revisions.set(path, Number(revision(path)) + 1);
+    for (const [w, resource] of watches) if (resource === path) w.end(event);
+  }
   const server = http.createServer(async (req, res) => {
     try {
       assert.equal(req.headers.authorization, "Bearer fixture");
-      const state = load(),
-        save = () => fs.writeFileSync(file, JSON.stringify(state));
       const url = new URL(req.url, origin);
+      const providerPath = "/apis/models.airohq.dev/v1alpha1/providers";
+      const state = load(),
+        save = () => {
+          fs.writeFileSync(file, JSON.stringify(state));
+          const collection = url.pathname.match(
+            /^(.+\/(providers|connections|mcps))(?:\/[^/]+)?$/,
+          );
+          if (collection) changed(collection[1]);
+          if (url.pathname.endsWith("/credentialsubmissions"))
+            changed(providerPath);
+        };
       const send = (value) => res.end(JSON.stringify(value));
       const list = (items) =>
-        send({ metadata: { resourceVersion: "1" }, items });
+        send({ metadata: { resourceVersion: revision(url.pathname) }, items });
       let raw = "";
       for await (const chunk of req) raw += chunk;
       const body = raw && JSON.parse(raw);
@@ -160,13 +176,19 @@ exports.start = async function (file, kubeconfig, t) {
         return await rpc(state, body, res, save);
       }
       if (url.searchParams.has("watch")) {
-        assert.equal(url.searchParams.get("resourceVersion"), "1");
-        watches.add(res);
+        if (/\/(providers|connections)$/.test(url.pathname))
+          assert.equal(
+            url.searchParams.get("labelSelector"),
+            "airohq.dev/tenant=acme",
+          );
+        const from = url.searchParams.get("resourceVersion");
+        assert.ok(from && Number(from) <= Number(revision(url.pathname)));
+        if (from !== revision(url.pathname)) return res.end(event);
+        watches.set(res, url.pathname);
         res.on("close", () => watches.delete(res));
         res.flushHeaders();
         return;
       }
-      const providerPath = "/apis/models.airohq.dev/v1alpha1/providers";
       const labels = { "airohq.dev/tenant": "acme" };
       const conditions = [
         {
@@ -500,7 +522,16 @@ exports.start = async function (file, kubeconfig, t) {
       write();
     },
     change() {
-      for (const w of watches) w.end('{"type":"MODIFIED","object":{}}\n');
+      for (const w of watches.keys()) w.end(event);
+    },
+    update(path, mutate) {
+      const state = load();
+      mutate(state);
+      fs.writeFileSync(file, JSON.stringify(state));
+      changed(path);
+    },
+    watching(path) {
+      return [...watches.values()].includes(path);
     },
   };
 };

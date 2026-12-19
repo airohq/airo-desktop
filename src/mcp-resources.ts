@@ -24,7 +24,7 @@ export async function manageMcps(
     const [{ items = [] }, connections]: [
       { items?: Server[] },
       Awaited<ReturnType<typeof tenantConnections>>,
-    ] = await Promise.all([k.json(path), tenantConnections(k, tenant)]);
+    ] = await Promise.all([k.list(path), tenantConnections(k, tenant)]);
     return {
       items: items.map((item) => ({
         ...ref(item),

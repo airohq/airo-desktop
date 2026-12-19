@@ -7,6 +7,7 @@ import { resolveSkill } from "./skill";
 import { setTimeout as delay } from "node:timers/promises";
 import type {
   Action,
+  WatchAction,
   Agent,
   ChatEvent,
   Scope,
@@ -182,64 +183,102 @@ async function projects(k: Cluster, tenant: string) {
 async function snapshot(k: Cluster, scope: Scope) {
   const p = paths(scope.project);
   const [agents, triggers] = await Promise.all([
-    k.json(p.agents),
-    k.json(p.triggers).catch(() => null),
+    k.list(p.agents),
+    k.list(p.triggers).catch(() => null),
   ]);
   k.signal.throwIfAborted();
   const groups = triggers ? groupTriggers(triggers.items ?? []) : null;
-  return {
-    agents: (agents.items ?? []).map((a: Resource) =>
-      parseAgent(a, groups ? (groups.get(a.metadata.name) ?? []) : null),
-    ) as Agent[],
-    versions: [
-      [p.agents, agents.metadata?.resourceVersion],
-      [p.triggers, triggers?.metadata?.resourceVersion],
-    ],
-  };
+  return (agents.items ?? []).map((a: Resource) =>
+    parseAgent(a, groups ? (groups.get(a.metadata.name) ?? []) : null),
+  ) as Agent[];
 }
 
-// Start each watch from its own list version. A change, expiration or dropped
-// stream triggers one fresh snapshot, including trigger-to-agent joins.
-export async function watchAgents(
-  scope: Scope,
+async function serverNames(k: Cluster, project: string): Promise<string[]> {
+  const list = await k.list(paths(project).mcps);
+  return (list.items ?? []).map((m: Runtime) => m.metadata.name);
+}
+
+// Only allow read operations on the subscription channel.
+async function readSnapshot(k: Cluster, a: WatchAction) {
+  switch (a.op) {
+    case "agents":
+      return snapshot(k, a.scope);
+    case "servers":
+      return serverNames(k, a.scope.project);
+    case "providers":
+      return manageProviders(k, a);
+    case "listConnections":
+      return manageConnections(k, a);
+    case "listMcps":
+      return manageMcps(k, paths(a.scope.project).mcps, a);
+    default:
+      throw Error("Unsupported watch");
+  }
+}
+
+// Relist all joined collections on the first change, stream end or expired version.
+export async function watchResources(
+  action: WatchAction,
   signal: AbortSignal,
-  notify: (agents: Agent[]) => void,
+  notify: (data: unknown, error?: string) => void,
 ) {
-  const k = configuration().connect(scope, signal);
-  let last = "";
+  const cfg = configuration();
+  const scope =
+    action.op === "providers" || action.op === "listConnections"
+      ? { ...action.scope, project: cfg.project }
+      : action.scope;
+  const client = cfg.connect(scope, signal);
+  if (
+    action.op === "listMcps" &&
+    (!scope.project ||
+      !(await projects(client, scope.tenant)).includes(scope.project))
+  )
+    throw Error("Select a project in this tenant.");
+  let last: string | undefined;
   while (!signal.aborted) {
     const round = new AbortController();
-    const watcher = new Cluster(
-      k.config,
+    const k = new Cluster(
+      client.config,
       AbortSignal.any([signal, round.signal]),
     );
+    let retry = 250;
     try {
-      const { agents, versions } = await snapshot(k, scope);
-      const next = JSON.stringify(agents);
-      if (last !== next) notify(agents);
+      const data = await readSnapshot(k, action);
+      signal.throwIfAborted();
+      const next = JSON.stringify(data);
+      if (last !== next) notify(data);
       last = next;
-      const streams = versions
-        .filter(([, v]) => v)
-        .map(async ([path, v]) => {
-          const response = await watcher.request(
-            path +
-              "?watch=true&timeoutSeconds=300&resourceVersion=" +
-              encodeURIComponent(v),
+      if (!k.versions.size) throw Error("Missing Kubernetes resource version.");
+      await Promise.race(
+        [...k.versions].map(async ([path, version]) => {
+          const params = new URLSearchParams({
+            watch: "true",
+            timeoutSeconds: "300",
+            resourceVersion: version,
+          });
+          const response = await k.request(
+            path + (path.includes("?") ? "&" : "?") + params,
             "GET",
             undefined,
             true,
           );
           await response.body?.getReader().read();
-        });
-      if (streams.length) await Promise.race(streams);
-      else await delay(45000, undefined, { signal });
-    } catch {
-      round.abort();
-      await delay(15000, undefined, { signal });
+        }),
+      );
+    } catch (error) {
+      if (signal.aborted) return;
+      if ((error as { status?: number }).status !== 410) {
+        notify(
+          undefined,
+          (error as Error).message + " Retrying automatically.",
+        );
+        last = undefined;
+        retry = 5000;
+      }
     } finally {
       round.abort();
     }
-    await delay(250, undefined, { signal });
+    await delay(retry, undefined, { signal });
   }
 }
 
@@ -314,14 +353,14 @@ export async function execute(
       const p = paths(scope.project);
       const [agents, mcps, models] = await Promise.all([
         snapshot(k, scope),
-        k.json(p.mcps).catch((e) => {
+        serverNames(k, scope.project).catch((e) => {
           w.warning = e.message;
           return null;
         }),
         k.json(p.models).catch(() => null),
       ]);
-      w.agents = agents.agents;
-      w.servers = (mcps?.items ?? []).map((m: Runtime) => m.metadata.name);
+      w.agents = agents;
+      w.servers = mcps ?? [];
       w.models = models ? parseModels(models.items ?? []) : null;
     } catch (e) {
       w.warning = (e as Error).message;
@@ -374,7 +413,8 @@ export async function execute(
         description,
       })),
     }));
-  if (a.op === "agents") return (await snapshot(k, a.scope)).agents;
+  if (a.op === "servers") return serverNames(k, project);
+  if (a.op === "agents") return snapshot(k, a.scope);
   const p = paths(project);
   const agent = name(a.agent),
     url = p.agents + "/" + agent;

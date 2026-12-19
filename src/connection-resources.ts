@@ -53,9 +53,7 @@ export function checkRevision(item: Resource, expected: ResourceRef) {
     m.uid !== expected.uid ||
     m.generation !== expected.generation
   )
-    throw Error(
-      "Resource changed. Refresh and check its details before continuing.",
-    );
+    throw Error("Resource changed. Reopen the item to check its details.");
 }
 export async function remove(
   k: Cluster,
@@ -77,7 +75,7 @@ function installLink(item: Connection) {
     return link;
 }
 export async function tenantConnections(k: Cluster, tenant: string) {
-  const { items = [] }: { items?: Connection[] } = await k.json(
+  const { items = [] }: { items?: Connection[] } = await k.list(
     path + "?labelSelector=" + encodeURIComponent(label + "=" + name(tenant)),
   );
   return items.filter((c) => c.metadata.labels?.[label] === tenant);
@@ -90,7 +88,7 @@ async function connectors(k: Cluster) {
       metadata: { name: string };
       spec: { type: string; description?: string };
     }[];
-  } = await k.json(base + "connectors");
+  } = await k.list(base + "connectors");
   return items.map(({ metadata, spec }) => ({
     name: metadata.name,
     type: spec.type,
@@ -128,7 +126,7 @@ export async function manageConnections(
       );
     const connector = (await connectors(k)).find((c) => c.name === a.connector);
     if (!connector)
-      throw Error("Connector unavailable. Refresh and try again.");
+      throw Error("Connector unavailable. Try again in a moment.");
     await k.json(path, "POST", {
       apiVersion: version,
       kind: "Connection",
@@ -155,6 +153,6 @@ export async function manageConnections(
   if (a.op === "deleteConnection") return remove(k, target, current);
   const link = installLink(current);
   if (!link || link.host !== a.connection.installHost)
-    throw Error("Install link unavailable. Refresh and try again.");
+    throw Error("Install link unavailable. Try again in a moment.");
   await shell.openExternal(link.href);
 }

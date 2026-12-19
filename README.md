@@ -26,13 +26,13 @@ Airo opens the current CLI account, tenant and project from kubeconfig on launch
 
 Desktop restores the last tenant and project for the chosen account. Each tenant remembers its project through the namespace in kubeconfig. Switching account, tenant or project clears the active agent and conversation.
 
-The avatar shows your account initials. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches refresh agents and triggers. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
+The avatar shows your account initials. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches keep agents, triggers, model providers, connections and MCP servers up to date. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
 
 ### Tenant model providers
 
 Open **Account and tenant** at the bottom of the sidebar and choose **Tenant settings…** → **Model providers**. Check the tenant name in the dialog before making changes. Providers are shared across its projects, even when no project is selected.
 
-Choose **Add provider**, enter a name and select a type. OpenAI-compatible providers require an HTTPS base URL including the version path. Airo prefixes the name with the tenant. After creation, choose **Set API key**, then **Refresh** to check readiness and the discovered model count. **Rotate key** replaces the shared key. Deleting a provider can interrupt agents across the tenant.
+Choose **Add**, enter a name and select a type. OpenAI-compatible providers require an HTTPS base URL including the version path. Airo prefixes the name with the tenant. After creation, choose **Set API key**. Readiness and the discovered model count update automatically. **Rotate key** replaces the shared key. Deleting a provider can interrupt agents across the tenant.
 
 Desktop submits keys directly to the cluster through the CredentialSubmission API.
 
@@ -42,7 +42,7 @@ Click the + button beside search, enter a name and instructions, and optionally 
 
 In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
 
-In settings, use **Add skill** under **Knowledge**, **Add MCP server** under **Access**, or **Add trigger** under **Routines**. Fill in the dialog and choose **Add**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
+In settings, choose **Add** under **Knowledge** for skills, **Access** for MCP servers or **Routines** for triggers. Fill in the dialog and choose **Add**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 
 For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list.
 
@@ -104,8 +104,8 @@ With two Linux Dev releases published, run **Actions → Linux update smoke test
 
 ### Tenant connections
 
-Open **Account and tenant** → **Tenant settings…** → **Connections**. Choose **Add connection**, select a connector and give the connection a name. For Slack you can restrict installation to a workspace ID. Refresh to see the install action, complete installation in your browser and refresh again to check the account. Deleting a connection affects every project that uses it.
+Open **Account and tenant** → **Tenant settings…** → **Connections**. Choose **Add**, select a connector and give the connection a name. For Slack you can restrict installation to a workspace ID. When **Install** appears, complete installation in your browser. The account updates automatically. Deleting a connection affects every project that uses it.
 
 ### Project MCP servers
 
-Click **MCP servers** above your account at the bottom of the sidebar. The dialog lists servers for the current project. Switch projects in the sidebar to manage a different project. Choose **Add MCP server**, select a tenant connection and enter comma-separated tool and resource names. Blank lists allow all tools or all resources. Refresh to check availability for agents and people. Adding a server to an agent is a separate step in agent settings.
+Click **MCP servers** above your account at the bottom of the sidebar. The dialog lists servers for the current project. Switch projects in the sidebar to manage a different project. Choose **Add**, select a tenant connection and enter comma-separated tool and resource names. Blank lists allow all tools or all resources. Availability for agents and people updates automatically. Adding a server to an agent is a separate step in agent settings.

@@ -1,8 +1,61 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import type { SettingsPage } from "./tenant-settings";
-import type { ResourceRef } from "./api";
+import type { ResourceRef, Result, WatchAction } from "./api";
+
+export function useWatchedList<T extends WatchAction>(
+  action: T,
+  onData?: (data: Result<T>) => void,
+) {
+  const [data, setData] = useState<Result<T>>();
+  const [error, setError] = useState("");
+  const receive = useEffectEvent((next: Result<T>) => {
+    setData(next);
+    setError("");
+    onData?.(next);
+  });
+  const { scope } = action;
+  const project = "project" in scope ? scope.project : undefined;
+  useEffect(() => {
+    setData(undefined);
+    setError("");
+    return window.airo.watch(action, (next) => receive(next), setError);
+  }, [action.op, scope.account, scope.tenant, project]);
+  return { data, watchError: error };
+}
+
+export function ListHeading({
+  title,
+  description,
+  add,
+  disabled,
+}: {
+  title?: string;
+  description: string;
+  add?: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        {title && <h1>{title}</h1>}
+        <p className="text-(--muted)">{description}</p>
+      </div>
+      {add && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={add}
+        >
+          <Plus /> Add
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export type Edit<T> = { kind: "create" } | { kind: "edit" | "delete"; item: T };
 export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
@@ -11,7 +64,8 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   title,
   noun,
   description,
-  load,
+  data,
+  watchError,
   details,
   fields,
   save,
@@ -23,7 +77,8 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   title?: string;
   noun: string;
   description: string;
-  load: () => Promise<D>;
+  data?: D;
+  watchError: string;
   details: (item: T) => ReactNode;
   fields: (data: D, item?: T) => ReactNode;
   save: (edit: Edit<T>, form: FormData) => Promise<void>;
@@ -32,24 +87,20 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   canAdd: (data: D) => string;
   editable?: boolean;
 }) {
-  const [data, setData] = useState<D>();
+  const [options, setOptions] = useState<D>();
   const [edit, setEdit] = useState<Edit<T>>();
   const [error, setError] = useState("");
   function navigate(next?: Edit<T>) {
+    setOptions(next ? data : undefined);
     setEdit(next);
     setError("");
   }
-  async function refresh(task?: () => Promise<void>) {
+  async function run(task: () => Promise<void>) {
     setError("");
+    setBusy("Working…");
     try {
-      if (task) {
-        setBusy("Working…");
-        await task();
-        setEdit(undefined);
-      }
-      setBusy("Loading…");
-      setData(undefined);
-      setData(await load());
+      await task();
+      navigate();
     } catch (e) {
       setError(
         String(e).replace(
@@ -61,24 +112,23 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
       setBusy("");
     }
   }
-  useEffect(() => {
-    void refresh();
-  }, []);
   const reason = data && canAdd(data);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        if (edit && !busy) void refresh(() => save(edit, form));
+        if (edit && !busy) void run(() => save(edit, form));
       }}
     >
       <fieldset disabled={!!busy}>
-        <div>
-          {title && <h1>{title}</h1>}
-          <p className="text-(--muted)">{description}</p>
-        </div>
-        {edit && data ? (
+        <ListHeading
+          title={title}
+          description={description}
+          disabled={!data || !!reason}
+          add={edit ? undefined : () => navigate({ kind: "create" })}
+        />
+        {edit && options ? (
           <>
             {edit.kind === "delete" ? (
               <div>
@@ -86,7 +136,7 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
                 <p>{warning}</p>
               </div>
             ) : (
-              fields(data, edit.kind === "edit" ? edit.item : undefined)
+              fields(options, edit.kind === "edit" ? edit.item : undefined)
             )}
             <div className="flex justify-end gap-2">
               <Button
@@ -113,65 +163,48 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
           </>
         ) : (
           <>
-            <div className="flex justify-between">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void refresh()}
-              >
-                <RefreshCw />
-                Refresh
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={!data || !!reason}
-                onClick={() => navigate({ kind: "create" })}
-              >
-                <Plus />
-                Add {noun}
-              </Button>
+            <div className="summary">
+              {!data && !watchError && <p role="status">Loading…</p>}
+              {reason && <p>{reason}</p>}
+              {data?.items.length === 0 && (
+                <p className="hint">No {noun}s yet</p>
+              )}
+              {!!data?.items.length && (
+                <ul>
+                  {data.items.map((item) => (
+                    <li key={item.uid}>
+                      <div className="min-w-0 flex-1">
+                        <h2>{item.name}</h2>
+                        <div className="text-(--muted)">{details(item)}</div>
+                      </div>
+                      {actions?.(item, run)}
+                      {editable && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => navigate({ kind: "edit", item })}
+                        >
+                          Edit
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={"Delete " + item.name}
+                        onClick={() => navigate({ kind: "delete", item })}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-            {reason && <p>{reason}</p>}
-            {data?.items.length === 0 && (
-              <p className="rounded-xl bg-(--side) p-5 text-center">
-                No {noun}s yet
-              </p>
-            )}
-            {data?.items.map((item) => (
-              <div
-                key={item.uid}
-                className="flex items-center gap-2 border-t pt-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <h2>{item.name}</h2>
-                  <div className="text-(--muted)">{details(item)}</div>
-                </div>
-                {actions?.(item, refresh)}
-                {editable && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => navigate({ kind: "edit", item })}
-                  >
-                    Edit
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={"Delete " + item.name}
-                  onClick={() => navigate({ kind: "delete", item })}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
           </>
         )}
+        {watchError && <p role="status">{watchError}</p>}
         {error && (
           <p role="alert" className="text-red-600 dark:text-red-400">
             {error}

@@ -1,8 +1,7 @@
 import { app, Menu, MenuItem, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { execute, watchAgents } from "./workspace";
-let watching: AbortController | undefined;
+import { execute, watchResources } from "./workspace";
 import { readFileSync, writeFileSync } from "node:fs";
 import { downloadDmg } from "./mac-update";
 import { autoUpdater } from "electron-updater";
@@ -35,31 +34,46 @@ function openWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  const subscriptions = new Map<number, AbortController>();
+  function stopWatches() {
+    for (const c of subscriptions.values()) c.abort();
+    subscriptions.clear();
+  }
+  win.webContents.on("did-start-loading", stopWatches);
+  function watch(
+    e: Electron.IpcMainEvent,
+    id: number,
+    action: import("./api").WatchAction | null,
+  ) {
+    if (
+      e.sender !== win.webContents ||
+      e.senderFrame !== e.sender.mainFrame ||
+      e.senderFrame?.url !== pathToFileURL(page).href
+    )
+      return;
+    subscriptions.get(id)?.abort();
+    subscriptions.delete(id);
+    if (!action) return;
+    const controller = new AbortController();
+    subscriptions.set(id, controller);
+    function notify(data: unknown, error?: string) {
+      if (!controller.signal.aborted && !e.sender.isDestroyed())
+        e.sender.send("snapshot", id, data, error);
+    }
+    void watchResources(action, controller.signal, notify).catch((error) =>
+      notify(undefined, error.message),
+    );
+  }
+  ipcMain.on("watch", watch);
   win.on("closed", () => {
-    watching?.abort();
+    ipcMain.removeListener("watch", watch);
+    stopWatches();
     active?.abort();
     background?.abort();
   });
   setupUpdates(win);
   void win.loadFile(page);
 }
-ipcMain.on("watch-agents", (e, scope, id) => {
-  if (
-    e.senderFrame !== e.sender.mainFrame ||
-    e.senderFrame?.url !== pathToFileURL(page).href
-  )
-    return;
-  watching?.abort();
-  if (!scope) return;
-  const controller = new AbortController();
-  watching = controller;
-  void watchAgents(scope, controller.signal, (agents) => {
-    if (!controller.signal.aborted && !e.sender.isDestroyed())
-      e.sender.send("agents", id, agents);
-  }).catch(() => {
-    /* The workspace may have changed outside Desktop. Refresh on focus. */
-  });
-});
 ipcMain.handle("request", async (e, action) => {
   if (
     e.senderFrame !== e.sender.mainFrame ||

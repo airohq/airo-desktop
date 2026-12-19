@@ -118,7 +118,8 @@ test(
     await click("Tenant settings…");
     const settingsDialog = p.getByRole("dialog", { name: "Tenant settings" });
     await settingsDialog.getByText("No model providers yet").waitFor();
-    await click("Add provider");
+    assert.equal(await button("Refresh").count(), 0);
+    await click("Add");
     await settingsDialog.getByLabel("Provider name").fill("demo");
     await settingsDialog
       .getByLabel("Provider type")
@@ -131,6 +132,10 @@ test(
     await settingsDialog.getByLabel("API key").fill("fixture-key");
     await click("Save key");
     await settingsDialog.getByText(/Ready · 2 models/).waitFor();
+    fixture.update("/apis/models.airohq.dev/v1alpha1/providers", (state) => {
+      state.provider.status.modelCount = 3;
+    });
+    await settingsDialog.getByText(/Ready · 3 models/).waitFor();
     await click("Rotate key");
     assert.equal(await settingsDialog.getByLabel("API key").inputValue(), "");
     await click("Cancel");
@@ -138,23 +143,38 @@ test(
     await click("Delete provider");
     await settingsDialog.getByText("No model providers yet").waitFor();
     await click("Connections");
-    await click("Add connection");
+    await click("Add");
     await settingsDialog.getByLabel("Connection name").fill("support");
     await settingsDialog.getByLabel("Slack workspace ID").fill("T123");
     await click("Create connection");
     await settingsDialog.getByText("install.example.org").waitFor();
+    fixture.update("/apis/airohq.dev/v1alpha1/connections", (state) => {
+      state.connection.status = {
+        account: { name: "Support" },
+        conditions: [{ type: "Ready", status: "True" }],
+      };
+    });
+    await settingsDialog.getByText("slack · Support · Ready").waitFor();
+    assert.equal(
+      fixture.watching("/apis/models.airohq.dev/v1alpha1/providers"),
+      false,
+    );
+    assert.equal(
+      await settingsDialog.getByRole("button", { name: "Refresh" }).count(),
+      0,
+    );
     await click("Delete acme-support");
     await p.keyboard.press("Escape");
     await click("Delete acme-support");
     await click("Delete connection");
     await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
-    assert.equal(await button("Delete acme-support").count(), 0);
+    await button("Delete acme-support").waitFor({ state: "detached" });
     assert.equal(await settingsDialog.getByText("MCP servers").count(), 0);
     await click("Close Tenant settings");
     const serverDialog = p.getByRole("dialog", { name: "MCP servers" });
     await click("MCP servers");
     await serverDialog.getByText(/Project · acme-development/).waitFor();
-    await click("Add MCP server");
+    await click("Add");
     await serverDialog.getByLabel("Server name").fill("issues");
     await serverDialog
       .getByRole("combobox", { name: "Connection" })
@@ -163,6 +183,17 @@ test(
     await serverDialog.getByLabel("Allowed resources").fill("team/repo");
     await click("Create MCP server");
     await serverDialog.getByText("Tools · list, read").waitFor();
+    fixture.update(
+      "/apis/mcp.airohq.dev/v1alpha1/namespaces/acme-development/mcps",
+      (state) => {
+        state.mcp.status = { callers: { agents: true, people: false } };
+      },
+    );
+    await serverDialog.getByText("Available to · Agents").waitFor();
+    assert.equal(
+      await serverDialog.getByRole("button", { name: "Refresh" }).count(),
+      0,
+    );
     await click("Edit");
     await serverDialog.getByLabel("Allowed tools").fill("read");
     await click("Save changes");
@@ -170,7 +201,7 @@ test(
     await click("Delete issues");
     await click("Delete MCP server");
     await serverDialog.getByText("github", { exact: true }).waitFor();
-    assert.equal(await button("Delete issues").count(), 0);
+    await button("Delete issues").waitFor({ state: "detached" });
     await click("Close MCP servers");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
@@ -367,18 +398,19 @@ test(
     await tab("Routines");
     await triggers.getByRole("heading", { name: /^Triggers/ }).waitFor();
     await triggers.getByText("slack-mention").waitFor();
-    await click("Add trigger");
+    await click("Add");
     const modal = p.locator("dialog");
+    const submitAdd = modal.getByRole("button", { name: "Add", exact: true });
     await modal.getByLabel("Name").fill("slack-mention");
     await modal.getByLabel("Event").selectOption("dm");
     await modal.getByLabel("Replies").selectOption("channel");
-    await click("Add");
+    await submitAdd.click();
     await modal.getByText("Trigger already exists").waitFor();
     await modal.getByLabel("Name").fill("slack-dm");
-    await click("Add");
+    await submitAdd.click();
     await triggers.getByText("slack-dm").waitFor();
     await idle();
-    await click("Add trigger");
+    await click("Add");
     await modal.getByLabel("Name").fill("ci-events");
     await modal
       .getByRole("combobox", { name: "Connection", exact: true })
@@ -386,7 +418,7 @@ test(
     await modal
       .getByLabel("Event filter (CEL)")
       .fill('event.type == "build.failed"');
-    await click("Add");
+    await submitAdd.click();
     await triggers.getByText("ci-events").waitFor();
     await idle();
     p.once("dialog", (d) => d.dismiss());
@@ -564,7 +596,7 @@ test(
     }
     await click("Exit full page");
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
-    assert.equal(await button("Add skill").isDisabled(), true);
+    assert.equal(await button("Add").isDisabled(), true);
     await tab("General");
     assert.equal(await prompt.locator("h2").first().innerText(), "Role");
     const status = p.locator(".save-state");
@@ -586,10 +618,10 @@ test(
     assert.match(saved, /\*\*Important\*\*/);
     await tab("Knowledge");
     assert.equal(await p.getByLabel("Skill source").count(), 0);
-    await click("Add skill");
+    await click("Add");
     const source = modal.getByLabel("Skill source");
     await source.fill("org/repo/pdf@" + "a".repeat(40));
-    await click("Add");
+    await submitAdd.click();
     await modal.getByText("Adding skill").waitFor();
     await idle();
     assert.equal(await status.innerText(), "Saved");
@@ -597,9 +629,9 @@ test(
     await checkRemoval("Removing skill", "pdf");
     await idle();
     assert.equal(await p.locator(".editor li").count(), 0);
-    await click("Add skill");
-    await source.fill("invalid");
     await click("Add");
+    await source.fill("invalid");
+    await submitAdd.click();
     await p.getByRole("alert").waitFor();
     assert.equal(await source.inputValue(), "invalid");
     assert.equal(await p.locator(".editor li").count(), 0);
@@ -607,20 +639,20 @@ test(
     await click("Cancel");
     await tab("Access");
     assert.equal(await p.locator(".editor select").count(), 0);
-    await click("Add MCP server");
+    await click("Add");
     await modal.getByRole("combobox").selectOption("github");
     await click("Cancel");
     assert.equal(await button("Remove github").count(), 0);
-    await click("Add MCP server");
-    await modal.getByRole("combobox").selectOption("github");
     await click("Add");
+    await modal.getByRole("combobox").selectOption("github");
+    await submitAdd.click();
     await modal.getByText("Adding MCP server").waitFor();
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-saving.png", scale: "css" });
     await idle();
     assert.equal(await status.innerText(), "Saved");
-    await click("Add MCP server");
-    assert.equal(await button("Add").isDisabled(), true);
+    await click("Add");
+    assert.equal(await submitAdd.isDisabled(), true);
     await click("Cancel");
     await click("Remove github");
     await checkRemoval("Removing MCP", "github");

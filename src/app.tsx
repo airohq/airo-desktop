@@ -397,7 +397,7 @@ function WorkspaceView({
       } else if (current && !promptChanged) edit(current.prompt ?? "");
       setW((prev) => (prev ? { ...prev, agents } : prev));
     }
-    const unsubscribe = window.airo.watchAgents(scope, apply);
+    const unsubscribe = window.airo.watch({ op: "agents", scope }, apply);
     window.addEventListener("focus", sync);
     return () => {
       stale = true;
@@ -415,6 +415,15 @@ function WorkspaceView({
     promptChanged,
     !!draft,
   ]);
+
+  useEffect(() => {
+    if (form !== "mcp" || !scope.project) return;
+    return window.airo.watch(
+      { op: "servers", scope },
+      (servers) => setW((prev) => ({ ...prev, servers })),
+      warn,
+    );
+  }, [form, scope.account, scope.tenant, scope.project]);
 
   function pullToRefresh(e: React.WheelEvent<HTMLDivElement>) {
     const gesture = wheel.current;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { McpList, ManagedMcp } from "./api";
 import { ResourceDialog } from "./resource-dialog";
 import type { Scope } from "./api";
-import { ResourceList } from "./resource-list";
+import { ResourceList, useWatchedList } from "./resource-list";
 
 function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
   const [selected, select] = useState(
@@ -81,6 +81,9 @@ export function McpDialog({
   onServers: (names: string[]) => void;
 }) {
   const [busy, setBusy] = useState("");
+  const list = useWatchedList({ op: "listMcps", scope }, (data) =>
+    onServers(data.items.map((s) => s.name)),
+  );
   return (
     <ResourceDialog compact title="MCP servers" busy={busy} onClose={onClose}>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -90,11 +93,7 @@ export function McpDialog({
           noun="MCP server"
           editable
           description={"Project · " + scope.project}
-          load={async () => {
-            const data = await window.airo.request({ op: "listMcps", scope });
-            onServers(data.items.map((s) => s.name));
-            return data;
-          }}
+          {...list}
           canAdd={(data) =>
             data.connections.length ? "" : "Add a tenant connection first."
           }

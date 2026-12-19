@@ -13,20 +13,23 @@ contextBridge.exposeInMainWorld("airo", {
       ipcRenderer.removeListener("update", handle);
     };
   },
-  watchAgents: (scope, listener) => {
+  watch: (action, listener, onError) => {
     const id = ++watchId;
     const handle = (
       _event: Electron.IpcRendererEvent,
       subscription: number,
-      agents: Parameters<typeof listener>[0],
+      data: Parameters<typeof listener>[0],
+      error?: string,
     ) => {
-      if (subscription === id) listener(agents);
+      if (subscription !== id) return;
+      if (error) onError?.(error);
+      else listener(data);
     };
-    ipcRenderer.on("agents", handle);
-    ipcRenderer.send("watch-agents", scope, id);
+    ipcRenderer.on("snapshot", handle);
+    ipcRenderer.send("watch", id, action);
     return () => {
-      ipcRenderer.removeListener("agents", handle);
-      ipcRenderer.send("watch-agents", null);
+      ipcRenderer.removeListener("snapshot", handle);
+      ipcRenderer.send("watch", id, null);
     };
   },
   onChat: (listener) => {

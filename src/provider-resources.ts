@@ -57,7 +57,7 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
   const belongs = (item: Resource) =>
     item.metadata.labels?.[tenantLabel] === tenant;
   if (a.op === "providers") {
-    const { items = [] }: { items?: ProviderResource[] } = await k.json(
+    const { items = [] }: { items?: ProviderResource[] } = await k.list(
       providers +
         "?labelSelector=" +
         encodeURIComponent(tenantLabel + "=" + tenant),
@@ -106,9 +106,7 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
     metadata.uid !== a.provider.uid ||
     metadata.generation !== a.provider.generation
   )
-    throw Error(
-      "Provider changed. Refresh and check its details before continuing.",
-    );
+    throw Error("Provider changed. Reopen the item to check its details.");
   if (a.op === "deleteProvider") {
     await k.json(path, "DELETE", {
       apiVersion: "v1",
@@ -127,7 +125,7 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
   if (condition?.reason === "InvalidEndpoint")
     throw Error("Check the provider endpoint.");
   if (!condition || !status?.request || !status.audience)
-    throw Error("Provider setup is pending. Refresh and try again.");
+    throw Error("Provider setup is pending. Try again in a moment.");
   const request: Resource & {
     spec: { audience: string; fields?: { name: string }[] };
   } = await k.json(
@@ -150,7 +148,7 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
         ))
   )
     throw Error(
-      "Credential request does not match this provider or is still pending. Refresh and try again.",
+      "Credential request does not match this provider or is still pending. Try again in a moment.",
     );
   const apiVersion = "submissions.airohq.dev/v1alpha1";
   try {

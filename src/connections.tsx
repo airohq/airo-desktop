@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { ConnectionList, ManagedConnection } from "./api";
 import type { SettingsPage } from "./tenant-settings";
-import { ResourceList } from "./resource-list";
+import { ResourceList, useWatchedList } from "./resource-list";
 import { Button } from "./ui/button";
 
 function ConnectionFields({
@@ -58,16 +58,17 @@ function ConnectionFields({
   );
 }
 export function Connections({ scope, ...props }: SettingsPage) {
+  const list = useWatchedList({ op: "listConnections", scope });
   return (
     <ResourceList<ManagedConnection, ConnectionList>
       {...props}
       title="Connections"
       noun="connection"
-      description="Shared by all projects in this tenant. Refresh after installing to check the account."
-      load={() => window.airo.request({ op: "listConnections", scope })}
+      description="Shared by all projects in this tenant."
+      {...list}
       canAdd={(data) =>
         !data.connectors
-          ? "Could not load connectors. Refresh to try again."
+          ? "Could not load connectors."
           : !data.connectors.length
             ? "No connectors available."
             : ""

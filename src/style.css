@@ -1142,11 +1142,15 @@ dialog .error {
   gap: 15px;
   min-width: 0;
 }
-.editor .summary > ul > li {
+:is(.editor, .resource-dialog) .summary > ul > li {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
+}
+.resource-dialog .summary h2 {
+  font-size: 13px;
+  font-weight: 550;
 }
 .editor .summary li > :is(span, details) {
   flex: 1;
@@ -1334,7 +1338,7 @@ main:has(.expanded) > aside,
 .editor li[aria-busy="true"] {
   background: color-mix(in srgb, var(--tint) 42%, transparent);
 }
-.editor .summary > ul {
+:is(.editor, .resource-dialog) .summary > ul {
   overflow: hidden;
 }
 .editor li[aria-busy="true"] small {
