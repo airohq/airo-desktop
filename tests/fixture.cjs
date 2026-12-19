@@ -175,11 +175,16 @@ exports.start = async function (file, kubeconfig, t) {
         assert.equal(req.headers["a2a-version"], "1.0");
         return await rpc(state, body, res, save);
       }
+      const currentTenant = () =>
+        yaml
+          .parse(fs.readFileSync(kubeconfig, "utf8"))
+          ["current-context"].split("/")
+          .at(-1);
       if (url.searchParams.has("watch")) {
         if (/\/(providers|connections)$/.test(url.pathname))
           assert.equal(
             url.searchParams.get("labelSelector"),
-            "airohq.dev/tenant=acme",
+            "airohq.dev/tenant=" + currentTenant(),
           );
         const from = url.searchParams.get("resourceVersion");
         assert.ok(from && Number(from) <= Number(revision(url.pathname)));
@@ -336,7 +341,7 @@ exports.start = async function (file, kubeconfig, t) {
           ...(state.mcp ? [state.mcp] : []),
           {
             metadata: { ...metadata("github"), generation: 1 },
-            spec: { connection: "acme-ci" },
+            spec: { connection: url.pathname === base ? "acme-ci" : "beta-ci" },
           },
         ]);
       }
@@ -349,6 +354,20 @@ exports.start = async function (file, kubeconfig, t) {
         return key ? send(harness) : list([harness]);
       }
       if (resource === "connections") {
+        if (
+          url.searchParams.get("labelSelector") === "airohq.dev/tenant=beta"
+        ) {
+          return list([
+            {
+              metadata: {
+                ...metadata("beta-ci"),
+                labels: { "airohq.dev/tenant": "beta" },
+              },
+              spec: { connectorRef: { name: "ci" } },
+              status: { mcp: { tools: [{ name: "build" }] } },
+            },
+          ]);
+        }
         if (req.method === "POST") {
           assert.deepEqual(body.metadata, { name: "acme-support", labels });
           assert.deepEqual(body.spec, {

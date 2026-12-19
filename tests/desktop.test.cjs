@@ -836,6 +836,25 @@ test(
     await click("Add");
     assert.equal(await submitAdd.isDisabled(), true);
     await click("Cancel");
+    const openAttached = async () => {
+      await click("github");
+      await breadcrumb.getByText("github", { exact: true }).waitFor();
+      await button("Actions for github").waitFor();
+      await mcpPage.getByText("beta-ci", { exact: true }).waitFor();
+      await mcpPage.getByText("build", { exact: true }).waitFor();
+      assert.equal(await mcpPage.getByRole("status").count(), 0);
+      await click("Back to demo");
+      await mcpPage.waitFor({ state: "detached" });
+      assert.ok(
+        await button("github").evaluate((el) => document.activeElement === el),
+      );
+    };
+    await openAttached();
+    await p.getByRole("tabpanel", { name: "Access" }).waitFor();
+    await click("Back to chat");
+    await openAttached();
+    await click("Agent settings");
+    await tab("Access");
     await click("Remove github");
     await checkRemoval("Removing MCP", "github");
     await idle();

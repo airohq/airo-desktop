@@ -7,6 +7,7 @@ import {
   Minimize2,
   BookOpen,
   ChevronDown,
+  ChevronRight,
   Plug,
   Plus,
   Settings,
@@ -93,11 +94,13 @@ function ItemList({
   agent,
   kind,
   controls,
+  openMcp,
   dirty = false,
 }: {
   agent: Agent;
   kind: ItemKind;
   controls?: Controls;
+  openMcp?: (name: string) => void;
   dirty?: boolean;
 }) {
   const { Icon } = additions[kind];
@@ -144,7 +147,17 @@ function ItemList({
                 {typeof item === "string" ? (
                   <>
                     {controls && <Icon size={16} />}
-                    <span>{name}</span>
+                    {kind === "mcp" && openMcp ? (
+                      <button
+                        className="resource-link"
+                        onClick={() => openMcp(name)}
+                      >
+                        <span>{name}</span>
+                        <ChevronRight size={14} />
+                      </button>
+                    ) : (
+                      <span>{name}</span>
+                    )}
                   </>
                 ) : (
                   <TriggerDetails t={item} />
@@ -197,7 +210,12 @@ export function AgentDetails({
   bot,
   close,
   manage,
-}: Identity & { close: () => void; manage: () => void }) {
+  openMcp,
+}: Identity & {
+  openMcp: (name: string) => void;
+  close: () => void;
+  manage: () => void;
+}) {
   return (
     <aside className="settings" aria-label="Agent details">
       <header>
@@ -235,7 +253,7 @@ export function AgentDetails({
             </div>
           </div>
           <ItemList agent={agent} kind="skill" />
-          <ItemList agent={agent} kind="mcp" />
+          <ItemList agent={agent} kind="mcp" openMcp={openMcp} />
         </>
       )}
       <ItemList agent={agent} kind="trigger" />
@@ -248,6 +266,7 @@ export type SettingsUpdate =
   { kind: "instruction" } | { kind: ItemKind; value: string };
 type EditorProps = Identity &
   Controls & {
+    openMcp: (name: string) => void;
     failed?: SettingsUpdate["kind"];
     models: ModelConfig[] | null;
     model: string;
@@ -270,6 +289,7 @@ export function AgentSettings({
   remove,
   pending,
   failed,
+  openMcp,
   back,
 }: EditorProps) {
   const controls = { add, remove, pending };
@@ -427,6 +447,7 @@ export function AgentSettings({
                 <ItemList
                   agent={agent}
                   kind={current}
+                  openMcp={openMcp}
                   controls={controls}
                   dirty={dirty}
                 />

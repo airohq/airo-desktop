@@ -52,6 +52,12 @@ Keep a visible label above each control. Put optional guidance directly below th
 
 For example, the **Allowed resources** field can show `owner/repository` as a placeholder and “Separate names with commas. Leave blank for all resources.” underneath. Keep errors and destructive consequences prominent and separate from routine hints.
 
+### Resource references
+
+Make resource names navigable wherever one resource references another. Open the referenced item directly in its own scope so people can follow how their setup fits together. For example, selecting **github** on an agent opens **MCP / github**.
+
+Back returns to the source with its tab, scroll position and draft intact. Breadcrumbs follow the destination’s hierarchy. Keep navigation separate from editing or detaching a reference. If the target is unavailable, explain why and keep a way back.
+
 ### Resource pages
 
 Use the full workspace. Keep scope in the upper right and show a breadcrumb on nested pages, such as **MCP / github**. Each parent takes the user back to that level.

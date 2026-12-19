@@ -411,6 +411,8 @@ function McpRow({ item, open }: { item: ManagedMcp; open: () => void }) {
 }
 
 export function McpPage({
+  initialName,
+  sourceAgent,
   scope,
   onBack,
   canLeave,
@@ -418,6 +420,8 @@ export function McpPage({
   run,
   setDirty,
 }: {
+  initialName?: string;
+  sourceAgent?: string;
   scope: Scope;
   onBack: () => void;
   canLeave: () => boolean;
@@ -426,13 +430,18 @@ export function McpPage({
   setDirty: (dirty: boolean) => void;
 }) {
   const [edit, setEdit] = useState<Edit<ManagedMcp>>();
-  const [selection, select] = useState<Pick<ManagedMcp, "name" | "uid">>();
+  const [selection, select] = useState<
+    { name: string; uid?: string } | undefined
+  >(initialName ? { name: initialName } : undefined);
   const [filter, search] = useState("");
   const { data, watchError } = useWatchedList(
     { op: "listMcps", scope },
     (data) => onServers(data.items.map((s) => s.name)),
   );
-  const selected = data?.items.find((i) => i.uid === selection?.uid);
+  const fromAgent = selection && !selection.uid && sourceAgent;
+  const selected = data?.items.find((i) =>
+    selection?.uid ? i.uid === selection.uid : i.name === selection?.name,
+  );
   const query = filter.trim().toLowerCase();
   const items = data?.items.filter((s) =>
     [s.name, s.connection].some((v) => v.toLowerCase().includes(query)),
@@ -449,7 +458,7 @@ export function McpPage({
   function back() {
     if (edit) {
       if (canLeave()) navigate();
-    } else if (selection) list();
+    } else if (selection && !fromAgent) list();
     else onBack();
   }
   const escape = useEffectEvent((event: KeyboardEvent) => {
@@ -523,9 +532,11 @@ export function McpPage({
           aria-label={
             edit && selection
               ? "Back to " + selection.name
-              : nested
-                ? "Back to MCP"
-                : "Back to workspace"
+              : fromAgent
+                ? "Back to " + fromAgent
+                : nested
+                  ? "Back to MCP"
+                  : "Back to workspace"
           }
           onClick={back}
         >

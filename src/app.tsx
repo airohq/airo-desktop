@@ -215,13 +215,25 @@ function WorkspaceView({
     mood,
     cycle: () => setMood((index) => (index + 1) % moods.length),
   };
-  const [mcpOpen, showMcp] = useState(false);
+  const [mcpOpen, showMcp] = useState<{ name?: string; key: number }>();
+  const sourceLink = useRef<HTMLElement | null>(null);
+  function openMcp(name?: string) {
+    if (busy || !canLeaveMcp()) return;
+    if (!mcpOpen)
+      sourceLink.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    warn("");
+    setMcpDirty(false);
+    showMcp({ name, key: (mcpOpen?.key ?? 0) + 1 });
+  }
   const [mcpDirty, setMcpDirty] = useState(false);
   function canLeaveMcp() {
     return !mcpDirty || confirm("Discard unsaved MCP changes?");
   }
   function closeMcp() {
-    showMcp(false);
+    showMcp(undefined);
     setMcpDirty(false);
     warn("");
   }
@@ -379,7 +391,13 @@ function WorkspaceView({
 
   useEffect(() => {
     bottom.current?.scrollIntoView();
-  }, [messages, mcpOpen]);
+  }, [messages]);
+  useEffect(() => {
+    if (!mcpOpen && sourceLink.current) {
+      sourceLink.current.focus({ preventScroll: true });
+      sourceLink.current = null;
+    }
+  }, [mcpOpen]);
   useEffect(() => {
     if (replying && followReply.current) bottom.current?.scrollIntoView();
   }, [replying, stream]);
@@ -785,12 +803,7 @@ function WorkspaceView({
                 className="mcp-nav"
                 aria-current={mcpOpen ? "page" : undefined}
                 disabled={!scope.project || !!busy}
-                onClick={() => {
-                  if (!mcpOpen) {
-                    warn("");
-                    showMcp(true);
-                  }
-                }}
+                onClick={() => openMcp()}
               >
                 <Plug size={18} /> MCP
               </button>
@@ -843,8 +856,11 @@ function WorkspaceView({
             }}
           />
         </aside>
-        {mcpOpen ? (
+        {mcpOpen && (
           <McpPage
+            key={mcpOpen.key}
+            initialName={mcpOpen.name}
+            sourceAgent={mcpOpen.name ? agent : undefined}
             scope={scope}
             onBack={closeMcp}
             canLeave={canLeaveMcp}
@@ -852,10 +868,12 @@ function WorkspaceView({
             run={run}
             onServers={(servers) => setW((prev) => ({ ...prev, servers }))}
           />
-        ) : selected ? (
-          <>
+        )}
+        {selected ? (
+          <div className={mcpOpen ? "hidden" : "contents"}>
             {managing && (
               <AgentSettings
+                openMcp={openMcp}
                 agent={selected}
                 bot={bot}
                 models={w.models}
@@ -1064,36 +1082,39 @@ function WorkspaceView({
             </section>
             {showDetails && !managing && (
               <AgentDetails
+                openMcp={openMcp}
                 agent={selected}
                 bot={bot}
                 close={() => toggle(false)}
                 manage={() => manage(true)}
               />
             )}
-          </>
+          </div>
         ) : (
-          <section className="empty agent-selection">
-            <header />
-            <InteractiveBot {...bot} />
-            <h1>
-              {w.agents.length
-                ? "Select an agent"
-                : scope.project
-                  ? "No agents yet"
-                  : scope.tenant
-                    ? "Choose a project"
-                    : "Choose a tenant"}
-            </h1>
-            {!w.agents.length && (
-              <p className="hint">
-                {scope.project
-                  ? "Use + to create an agent in " + scope.project + "."
-                  : scope.tenant
-                    ? "Open the project menu above the agent list."
-                    : "Open your profile to choose a tenant."}
-              </p>
-            )}
-          </section>
+          !mcpOpen && (
+            <section className="empty agent-selection">
+              <header />
+              <InteractiveBot {...bot} />
+              <h1>
+                {w.agents.length
+                  ? "Select an agent"
+                  : scope.project
+                    ? "No agents yet"
+                    : scope.tenant
+                      ? "Choose a project"
+                      : "Choose a tenant"}
+              </h1>
+              {!w.agents.length && (
+                <p className="hint">
+                  {scope.project
+                    ? "Use + to create an agent in " + scope.project + "."
+                    : scope.tenant
+                      ? "Open the project menu above the agent list."
+                      : "Open your profile to choose a tenant."}
+                </p>
+              )}
+            </section>
+          )
         )}
       </main>
       <dialog
