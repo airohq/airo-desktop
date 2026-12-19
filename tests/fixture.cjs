@@ -388,7 +388,15 @@ exports.start = async function (file, kubeconfig, t) {
             status:
               name === "slack"
                 ? { reply: { modes: ["channel", "thread"], default: "thread" } }
-                : {},
+                : {
+                    mcp: {
+                      tools: [
+                        { name: "list", description: "List issues" },
+                        { name: "read", description: "Read an issue" },
+                        { name: "write", description: "Update an issue" },
+                      ],
+                    },
+                  },
           })),
         ]);
       }

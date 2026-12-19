@@ -36,7 +36,11 @@ export async function manageMcps(
       })),
       connections: connections.map((c) => ({
         name: c.metadata.name,
-        tools: c.status?.mcp?.tools?.map((t) => t.name) ?? [],
+        tools:
+          c.status?.mcp?.tools?.map(({ name, description }) => ({
+            name,
+            description,
+          })) ?? [],
       })),
     };
   }

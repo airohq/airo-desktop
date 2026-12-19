@@ -182,7 +182,30 @@ test(
     await serverDialog
       .getByRole("combobox", { name: "Connection" })
       .selectOption("acme-ci");
-    await serverDialog.getByLabel("Allowed tools").fill("list, read, list");
+    const tool = (name) =>
+      serverDialog.getByRole("switch", { name, exact: true });
+    const allTools = tool("Allow all current and future tools");
+    const searchTools = serverDialog.getByRole("searchbox", {
+      name: "Search tools",
+    });
+    await click("Create MCP server");
+    assert.match(
+      await searchTools.evaluate((el) => el.validationMessage),
+      /Enable at least/,
+    );
+    await allTools.check();
+    assert.equal(await searchTools.evaluate((el) => el.validationMessage), "");
+    assert.ok(await tool("write").isChecked());
+    await tool("write").uncheck();
+    if (process.env.AIRO_PREVIEW)
+      await serverDialog.screenshot({
+        path: "/tmp/airo-mcp-tools.png",
+        scale: "css",
+      });
+    assert.equal(await allTools.isChecked(), false);
+    await searchTools.fill("Read an issue");
+    assert.equal(await tool("list").count(), 0);
+    assert.ok(await tool("read").isChecked());
     await serverDialog.getByLabel("Allowed resources").fill("team/repo");
     await click("Create MCP server");
     await serverDialog.getByText("Tools · list, read").waitFor();
@@ -198,13 +221,23 @@ test(
       0,
     );
     await click("Edit");
-    await serverDialog.getByLabel("Allowed tools").fill("read");
+    assert.ok(await tool("list").isChecked());
+    assert.ok(await tool("read").isChecked());
+    assert.equal(await tool("write").isChecked(), false);
+    await tool("list").uncheck();
+    await searchTools.fill("custom_action");
+    await click("Add by name");
+    assert.ok(await tool("custom_action").isChecked());
+    await tool("custom_action").uncheck();
     await click("Save changes");
     await serverDialog.getByText("Tools · read", { exact: true }).waitFor();
     await click("Delete issues");
     await click("Delete MCP server");
     await serverDialog.getByText("github", { exact: true }).waitFor();
     await button("Delete issues").waitFor({ state: "detached" });
+    await click("Edit");
+    assert.ok(await allTools.isChecked());
+    await click("Cancel");
     await click("Close MCP servers");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.

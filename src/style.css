@@ -1454,3 +1454,84 @@ dialog.resource-dialog.compact {
   width: 580px;
   height: min(580px, 90vh);
 }
+
+.tool-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.tool-picker strong {
+  font-weight: 550;
+}
+.tool-picker .tool-option,
+.tool-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+}
+.tool-option + .tool-option {
+  border-top: 1px solid var(--line);
+}
+.tool-option {
+  cursor: pointer;
+}
+.tool-option:hover {
+  background: var(--over);
+}
+.tool-option span {
+  flex: 1;
+  min-width: 0;
+}
+.tool-option small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.tool-option input[role="switch"] {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 19px;
+  padding: 2px;
+  border: none;
+  border-radius: 12px;
+  background: light-dark(#afb5bf, #565963);
+  cursor: pointer;
+}
+.tool-option input:checked {
+  background: var(--violet);
+}
+.tool-option input::before {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.tool-option input:checked::before {
+  transform: translateX(13px);
+}
+.tool-search {
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+}
+.tool-search input {
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  outline: none;
+}
+.tool-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--violet);
+}
+dialog.resource-dialog.compact:has(.tool-picker) {
+  height: min(760px, 92vh);
+}

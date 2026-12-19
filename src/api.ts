@@ -207,9 +207,10 @@ export type ManagedMcp = ResourceRef &
     status: string;
     callers?: { agents: boolean; people: boolean };
   };
+export type McpTool = { name: string; description?: string };
 export type McpList = {
   items: ManagedMcp[];
-  connections: { name: string; tools: string[] }[];
+  connections: { name: string; tools: McpTool[] }[];
 };
 export type McpAction = { scope: Scope } & (
   | { op: "listMcps" }

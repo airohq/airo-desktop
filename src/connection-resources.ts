@@ -1,6 +1,11 @@
 import { shell } from "electron";
 import { Cluster, name } from "./kube";
-import type { ConnectionAction, ConnectionList, ResourceRef } from "./api";
+import type {
+  ConnectionAction,
+  ConnectionList,
+  ResourceRef,
+  McpTool,
+} from "./api";
 
 const version = "airohq.dev/v1alpha1";
 const base = "/apis/" + version + "/";
@@ -25,7 +30,7 @@ type Connection = Resource & {
   spec: { connectorRef: { name: string } };
   status?: {
     account?: { name: string };
-    mcp?: { tools?: { name: string }[] };
+    mcp?: { tools?: McpTool[] };
     install?: { url: string };
     webhook?: { url: string };
   };
