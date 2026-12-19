@@ -150,14 +150,11 @@ test(
     await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
     assert.equal(await button("Delete acme-support").count(), 0);
     assert.equal(await settingsDialog.getByText("MCP servers").count(), 0);
-    await click("Close tenant settings");
+    await click("Close Tenant settings");
+    const serverDialog = p.getByRole("dialog", { name: "MCP servers" });
     await click("MCP servers");
-    await click("New MCP server");
-    const serverDialog = p.getByRole("dialog", {
-      name: "MCP server",
-      exact: true,
-    });
     await serverDialog.getByText(/Project · acme-development/).waitFor();
+    await click("Add MCP server");
     await serverDialog.getByLabel("Server name").fill("issues");
     await serverDialog
       .getByRole("combobox", { name: "Connection" })
@@ -165,27 +162,16 @@ test(
     await serverDialog.getByLabel("Allowed tools").fill("list, read, list");
     await serverDialog.getByLabel("Allowed resources").fill("team/repo");
     await click("Create MCP server");
-    await click("Search MCP servers");
-    await p.getByPlaceholder("Search MCP servers").fill("issu");
-    assert.equal(await p.locator(".row").count(), 1);
-    await click("issues");
-    assert.equal(
-      await serverDialog.getByLabel("Allowed tools").inputValue(),
-      "list, read",
-    );
+    await serverDialog.getByText("Tools · list, read").waitFor();
+    await click("Edit");
     await serverDialog.getByLabel("Allowed tools").fill("read");
     await click("Save changes");
-    await click("issues");
-    assert.equal(
-      await serverDialog.getByLabel("Allowed tools").inputValue(),
-      "read",
-    );
-    p.once("dialog", (d) => d.accept());
+    await serverDialog.getByText("Tools · read", { exact: true }).waitFor();
+    await click("Delete issues");
     await click("Delete MCP server");
-    await serverDialog.waitFor({ state: "detached" });
-    await button("github").waitFor();
-    assert.equal(await button("issues").count(), 0);
-    await click("Agents");
+    await serverDialog.getByText("github", { exact: true }).waitFor();
+    assert.equal(await button("Delete issues").count(), 0);
+    await click("Close MCP servers");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
     fixture.unselect();
@@ -291,6 +277,25 @@ test(
           nodes.map((el) => el.getBoundingClientRect().y),
         );
     const initial = await layout();
+    const list = p.locator("aside .list");
+    const launchServers = button("MCP servers");
+    const position = await launchServers.boundingBox();
+    assert.ok(
+      position.y + position.height <=
+        (await button("Account and tenant").boundingBox()).y,
+    );
+    await list.evaluate((el) => {
+      el.append(document.createElement("div"));
+      el.lastElementChild.style.height = "800px";
+      el.scrollTop = 200;
+    });
+    assert.ok(await list.evaluate((el) => el.scrollTop > 0));
+    assert.deepEqual(await launchServers.boundingBox(), position);
+    await list.evaluate((el) => {
+      el.scrollTop = 0;
+      el.lastElementChild.remove();
+    });
+
     assert.equal(
       await p.getByRole("button", { name: "Refresh workspace" }).count(),
       0,
@@ -336,10 +341,9 @@ test(
     await click("Toggle agent details");
     await p.getByPlaceholder("Message assistant").fill("draft");
     await click("MCP servers");
-    await click("github");
-    await serverDialog.waitFor();
+    await serverDialog.getByText("github", { exact: true }).waitFor();
     await p.keyboard.press("Escape");
-    await click("Agents");
+    await serverDialog.waitFor({ state: "detached" });
     assert.equal(
       await p.getByPlaceholder("Message assistant").inputValue(),
       "draft",

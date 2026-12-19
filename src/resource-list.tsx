@@ -4,7 +4,7 @@ import { Button } from "./ui/button";
 import type { SettingsPage } from "./tenant-settings";
 import type { ResourceRef } from "./api";
 
-export type Edit<T> = { kind: "create" } | { kind: "delete"; item: T };
+export type Edit<T> = { kind: "create" } | { kind: "edit" | "delete"; item: T };
 export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   busy,
   setBusy,
@@ -18,17 +18,19 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   actions,
   warning,
   canAdd,
+  editable,
 }: Pick<SettingsPage, "busy" | "setBusy"> & {
-  title: string;
+  title?: string;
   noun: string;
   description: string;
   load: () => Promise<D>;
   details: (item: T) => ReactNode;
-  fields: (data: D) => ReactNode;
+  fields: (data: D, item?: T) => ReactNode;
   save: (edit: Edit<T>, form: FormData) => Promise<void>;
   actions?: (item: T, run: (task: () => Promise<void>) => void) => ReactNode;
   warning: string;
   canAdd: (data: D) => string;
+  editable?: boolean;
 }) {
   const [data, setData] = useState<D>();
   const [edit, setEdit] = useState<Edit<T>>();
@@ -73,7 +75,7 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
     >
       <fieldset disabled={!!busy}>
         <div>
-          <h1>{title}</h1>
+          {title && <h1>{title}</h1>}
           <p className="text-(--muted)">{description}</p>
         </div>
         {edit && data ? (
@@ -84,7 +86,7 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
                 <p>{warning}</p>
               </div>
             ) : (
-              fields(data)
+              fields(data, edit.kind === "edit" ? edit.item : undefined)
             )}
             <div className="flex justify-end gap-2">
               <Button
@@ -101,7 +103,11 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
                   edit.kind === "delete" ? "bg-red-700 hover:bg-red-800" : ""
                 }
               >
-                {edit.kind === "delete" ? "Delete " + noun : "Create " + noun}
+                {edit.kind === "delete"
+                  ? "Delete " + noun
+                  : edit.kind === "create"
+                    ? "Create " + noun
+                    : "Save changes"}
               </Button>
             </div>
           </>
@@ -143,6 +149,16 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
                   <div className="text-(--muted)">{details(item)}</div>
                 </div>
                 {actions?.(item, refresh)}
+                {editable && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate({ kind: "edit", item })}
+                  >
+                    Edit
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="ghost"

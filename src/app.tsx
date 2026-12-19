@@ -36,8 +36,6 @@ import type {
   Agent,
   Choice,
   Message,
-  McpList,
-  ManagedMcp,
   Session,
   TriggerConnection,
   Workspace,
@@ -199,8 +197,7 @@ function WorkspaceView({
     mood,
     cycle: () => setMood((index) => (index + 1) % moods.length),
   };
-  const [showServers, setShowServers] = useState(false);
-  const [mcp, setMcp] = useState<{ data: McpList; item?: ManagedMcp }>();
+  const [serversOpen, showServers] = useState(false);
   const [query, search] = useState("");
   const [model, setModel] = useState<string>();
   const [prompt, edit] = useState("");
@@ -316,7 +313,6 @@ function WorkspaceView({
       return;
     }
     setW(data);
-    if (!data.project.current) setShowServers(false);
     const next = data.agents.find((a) => a.name === name);
     const unchanged = Object.entries(scope).every(
       ([k, v]) => data[k as keyof typeof scope].current === v,
@@ -613,20 +609,6 @@ function WorkspaceView({
   const filtered = w.agents.filter((a) =>
     a.name.toLowerCase().includes(query.toLowerCase()),
   );
-  const filteredServers = w.servers.filter((n) =>
-    n.toLowerCase().includes(query.toLowerCase()),
-  );
-  const searchLabel = showServers ? "Search MCP servers" : "Search agents";
-  function openServer(name?: string) {
-    void run("Loading MCP servers", async () => {
-      const data = await request({ op: "listMcps", scope });
-      setW((prev) => ({ ...prev, servers: data.items.map((s) => s.name) }));
-      const item = data.items.find((s) => s.name === name);
-      if (name && !item)
-        throw Error("Server no longer available in this project.");
-      setMcp({ data, item });
-    });
-  }
   const navigation = {
     data: w,
     switchTo: (kind: "project" | "account" | "tenant", name: string) => {
@@ -695,8 +677,8 @@ function WorkspaceView({
             <Button
               variant="outline"
               size="icon-sm"
-              title={searchLabel}
-              aria-label={searchLabel}
+              title="Search agents"
+              aria-label="Search agents"
               aria-expanded={finding}
               onClick={() => {
                 find(!finding);
@@ -705,20 +687,7 @@ function WorkspaceView({
             >
               <Search />
             </Button>
-            {showServers ? (
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label="New MCP server"
-                title="New MCP server"
-                disabled={!!busy}
-                onClick={() => openServer()}
-              >
-                <Plus />
-              </Button>
-            ) : (
-              newAgent
-            )}
+            {newAgent}
           </header>
           <div className="project-row">
             <ProjectMenu
@@ -730,52 +699,24 @@ function WorkspaceView({
                 }
               }}
             />
-            <span
-              className="agent-count"
-              title={showServers ? "MCP servers" : "Agents"}
-            >
-              {showServers ? filteredServers.length : filtered.length}
+            <span className="agent-count" title="Agents">
+              {filtered.length}
             </span>
           </div>
-          {scope.project && (
-            <div
-              role="group"
-              aria-label="Project resources"
-              className="project-resources"
-            >
-              {["Agents", "MCP servers"].map((label) => (
-                <button
-                  key={label}
-                  aria-pressed={showServers === (label === "MCP servers")}
-                  onClick={() => {
-                    setShowServers(label === "MCP servers");
-                    search("");
-                    find(false);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
           {finding && (
             <label className="search">
               <Search size={16} />
               <input
                 ref={finder}
                 type="search"
-                placeholder={searchLabel}
+                placeholder="Search agents"
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
                     search("");
                     find(false);
                   }
-                  if (e.key === "Enter") {
-                    if (showServers && filteredServers[0])
-                      openServer(filteredServers[0]);
-                    else if (!showServers && filtered[0])
-                      choose(filtered[0].name);
-                  }
+                  if (e.key === "Enter" && filtered[0])
+                    choose(filtered[0].name);
                 }}
                 value={query}
                 onChange={(e) => search(e.target.value)}
@@ -787,74 +728,55 @@ function WorkspaceView({
               )}
             </label>
           )}
-          <div
-            key={showServers ? "servers" : "agents"}
-            className="list"
-            onWheel={pullToRefresh}
-          >
+          <div className="list" onWheel={pullToRefresh}>
             {pull > 0 && (
               <div className="pull" style={{ opacity: pull }}>
                 Pull to refresh
               </div>
             )}
-            {showServers
-              ? filteredServers.map((name) => (
-                  <button
-                    key={name}
-                    title={name}
-                    className="row"
-                    onClick={() => openServer(name)}
-                    disabled={!!busy}
-                  >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-(--tint)">
-                      <Server size={17} />
-                    </span>
-                    <span className="row-label">
-                      <strong>{name}</strong>
-                    </span>
-                  </button>
-                ))
-              : filtered.map((a) => (
-                  <button
-                    key={a.name}
-                    title={a.name}
-                    className="row"
-                    aria-pressed={agent === a.name}
-                    onClick={() => choose(a.name)}
-                  >
-                    <span className="portrait">
-                      <Avatar
-                        mood={
-                          !a.ready
-                            ? "sleepy"
-                            : agent === a.name
-                              ? "active"
-                              : "calm"
-                        }
-                      />
-                      <i
-                        title={a.ready ? "Ready" : "Not ready"}
-                        className={a.ready ? "ready" : ""}
-                      />
-                    </span>
-                    <span className="row-label">
-                      <strong>{a.name}</strong>
-                      {a.model && <small>{a.model}</small>}
-                    </span>
-                  </button>
-                ))}
-            {!(showServers ? filteredServers : filtered).length && !busy && (
+            {filtered.map((a) => (
+              <button
+                key={a.name}
+                title={a.name}
+                className="row"
+                aria-pressed={agent === a.name}
+                onClick={() => choose(a.name)}
+              >
+                <span className="portrait">
+                  <Avatar
+                    mood={
+                      !a.ready ? "sleepy" : agent === a.name ? "active" : "calm"
+                    }
+                  />
+                  <i
+                    title={a.ready ? "Ready" : "Not ready"}
+                    className={a.ready ? "ready" : ""}
+                  />
+                </span>
+                <span className="row-label">
+                  <strong>{a.name}</strong>
+                  {a.model && <small>{a.model}</small>}
+                </span>
+              </button>
+            ))}
+            {!filtered.length && !busy && (
               <p className="hint p-4">
-                {query
-                  ? "No matches"
-                  : showServers
-                    ? "No MCP servers yet. Use + to create one."
-                    : "No agents to show"}
+                {query ? "No matches" : "No agents to show"}
               </p>
             )}
           </div>
+          <Button
+            className="mx-3 mb-2 justify-start"
+            variant="ghost"
+            aria-haspopup="dialog"
+            disabled={!scope.project || !!busy}
+            onClick={() => showServers(true)}
+          >
+            <Server className="text-(--muted)" />
+            MCP servers
+          </Button>
           <ProfileMenu
-            blocked={!!busy || !!form || !!mcp}
+            blocked={!!busy || !!form || serversOpen}
             discard={discard}
             key={scope.account}
             {...navigation}
@@ -1107,15 +1029,11 @@ function WorkspaceView({
           </section>
         )}
       </main>
-      {mcp && (
+      {serversOpen && (
         <McpDialog
           scope={scope}
-          {...mcp}
-          onClose={() => setMcp(undefined)}
-          onSaved={(servers) => {
-            setW((prev) => ({ ...prev, servers }));
-            search("");
-          }}
+          onClose={() => showServers(false)}
+          onServers={(servers) => setW((prev) => ({ ...prev, servers }))}
         />
       )}
       <dialog

@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect } from "react";
-import type { Scope, McpList, ManagedMcp } from "./api";
-import { Button } from "./ui/button";
+import { useState } from "react";
+import type { McpList, ManagedMcp } from "./api";
+import { ResourceDialog } from "./resource-dialog";
+import type { Scope } from "./api";
+import { ResourceList } from "./resource-list";
 
 function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
   const [selected, select] = useState(
@@ -15,6 +17,7 @@ function McpFields({ data, item }: { data: McpList; item?: ManagedMcp }) {
           <input required name="name" placeholder="github-issues" />
         </label>
       )}
+      {item && <h2>Edit {item.name}</h2>}
       <label>
         Connection
         <select
@@ -68,156 +71,82 @@ function names(form: FormData, key: string) {
     ),
   ];
 }
-
 export function McpDialog({
   scope,
-  data,
-  item,
   onClose,
-  onSaved,
+  onServers,
 }: {
   scope: Scope;
-  data: McpList;
-  item?: ManagedMcp;
   onClose: () => void;
-  onSaved: (servers: string[]) => void;
+  onServers: (names: string[]) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  async function save(form: FormData | null) {
-    const remove = form === null;
-    if (busy) return;
-    if (
-      remove &&
-      !confirm(
-        "Delete " +
-          item?.name +
-          "? Agents in " +
-          scope.project +
-          " may lose access to its tools.",
-      )
-    )
-      return;
-    setBusy(true);
-    setError("");
-    try {
-      const name = item?.name ?? String(form?.get("name")).trim();
-      if (!form) {
-        if (!item) return;
-        await window.airo.request({ op: "deleteMcp", scope, server: item });
-      } else {
-        const spec = {
-          connection: String(form.get("connection")),
-          tools: names(form, "tools"),
-          resources: names(form, "resources"),
-        };
-        if (item)
-          await window.airo.request({
-            op: "updateMcp",
-            scope,
-            server: item,
-            spec,
-          });
-        else await window.airo.request({ op: "createMcp", scope, name, spec });
-      }
-      const servers = data.items.map((s) => s.name).filter((n) => n !== name);
-      if (!remove) servers.push(name);
-      onSaved(servers.sort());
-      dialog.current?.close();
-    } catch (e) {
-      setError(
-        String(e).replace(
-          /^Error: Error invoking remote method 'request': Error: /,
-          "",
-        ),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [busy, setBusy] = useState("");
   return (
-    <dialog
-      ref={dialog}
-      aria-label="MCP server"
-      className="wrap-anywhere"
-      onClose={onClose}
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save(new FormData(e.currentTarget));
-        }}
-      >
-        <fieldset disabled={busy}>
-          <div>
-            <h1>{item?.name ?? "New MCP server"}</h1>
-            <p className="text-(--muted)">Project · {scope.project}</p>
-            {item && (
-              <p>
-                {item.status}
-                {item.callers &&
-                  " · " +
-                    ([
-                      item.callers.agents && "Agents",
-                      item.callers.people && "People",
-                    ]
-                      .filter(Boolean)
-                      .join(", ") || "No callers")}
-              </p>
-            )}
-          </div>
-          {data.connections.length ? (
-            <McpFields data={data} item={item} />
-          ) : (
-            <p>Add a connection in Tenant settings first.</p>
+    <ResourceDialog compact title="MCP servers" busy={busy} onClose={onClose}>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <ResourceList<ManagedMcp, McpList>
+          busy={busy}
+          setBusy={setBusy}
+          noun="MCP server"
+          editable
+          description={"Project · " + scope.project}
+          load={async () => {
+            const data = await window.airo.request({ op: "listMcps", scope });
+            onServers(data.items.map((s) => s.name));
+            return data;
+          }}
+          canAdd={(data) =>
+            data.connections.length ? "" : "Add a tenant connection first."
+          }
+          details={(s) => (
+            <>
+              {s.connection} · {s.status}
+              <p>Tools · {s.tools.join(", ") || "All"}</p>
+              <p>Resources · {s.resources.join(", ") || "All"}</p>
+              {s.callers && (
+                <p>
+                  Available to ·{" "}
+                  {[s.callers.agents && "Agents", s.callers.people && "People"]
+                    .filter(Boolean)
+                    .join(", ") || "No callers"}
+                </p>
+              )}
+            </>
           )}
-          <div className="flex items-center justify-end gap-2">
-            {item && (
-              <Button
-                className="mr-auto text-red-600 dark:text-red-400"
-                type="button"
-                variant="ghost"
-                onClick={() => void save(null)}
-              >
-                Delete MCP server
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => dialog.current?.close()}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!data.connections.length}>
-              {item ? "Save changes" : "Create MCP server"}
-            </Button>
-          </div>
-        </fieldset>
-      </form>
-      {busy && (
-        <div
-          role="status"
-          className="flex items-center justify-between px-6 pb-5"
-        >
-          Saving…
-          <Button variant="ghost" onClick={() => window.airo.stop()}>
-            Stop waiting
-          </Button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="px-6 pb-5 text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      )}
-    </dialog>
+          fields={(data, item) => <McpFields data={data} item={item} />}
+          warning={
+            "Agents using this server in " +
+            scope.project +
+            " may lose access to its tools."
+          }
+          save={(edit, form) => {
+            if (edit.kind === "delete")
+              return window.airo.request({
+                op: "deleteMcp",
+                scope,
+                server: edit.item,
+              });
+            const spec = {
+              connection: String(form.get("connection")),
+              tools: names(form, "tools"),
+              resources: names(form, "resources"),
+            };
+            return edit.kind === "create"
+              ? window.airo.request({
+                  op: "createMcp",
+                  scope,
+                  name: String(form.get("name")).trim(),
+                  spec,
+                })
+              : window.airo.request({
+                  op: "updateMcp",
+                  scope,
+                  server: edit.item,
+                  spec,
+                });
+          }}
+        />
+      </div>
+    </ResourceDialog>
   );
 }
