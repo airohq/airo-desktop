@@ -29,6 +29,10 @@ Use the shortest verb that makes the outcome clear in context. A form titled **N
 
 Use sentence case. Place **Cancel** to the left of the primary action. Give destructive actions a red button, name the affected item in the confirmation and explain the impact. Give icon buttons accessible names that include the target, such as **Delete acme-support**. Use specific verbs for distinct outcomes such as **Install**, **Retry** and **Restart now**.
 
+### Headings
+
+Use a clear title on its own for pages, dialogs and sections. Omit explanatory subtitles. Put guidance next to the control it explains or in an empty state that tells the user what to do next. Keep scope, target names and destructive warnings visible.
+
 ### Dialog headers and scope
 
 Place the task title on the left. Show the scope immediately before the close button on the right. For projects, use the folder icon and project name alone. Omit the visible “Project” prefix and keep the scope type available to screen readers and on hover. For tenants, keep the building icon and “Tenant” label. Keep this context visible when the dialog moves between list, create, edit and delete views. Show the full name on hover when space is limited.

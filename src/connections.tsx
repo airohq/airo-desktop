@@ -62,7 +62,6 @@ export function Connections({ scope, ...props }: SettingsPage) {
       setEdit={setEdit}
       title="Connections"
       noun="connection"
-      description="Shared by all projects in this tenant."
       {...list}
       canAdd={(data) =>
         !data.connectors

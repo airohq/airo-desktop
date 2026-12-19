@@ -99,7 +99,6 @@ export function Providers({ scope, busy, setBusy }: SettingsPage) {
                     ? "Set API key"
                     : "Model providers"
             }
-            description="Shared by all projects in this tenant."
             disabled={!items}
             add={edit ? undefined : () => navigate({ kind: "create" })}
           />

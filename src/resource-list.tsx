@@ -28,21 +28,16 @@ export function useWatchedList<T extends WatchAction>(
 
 export function ListHeading({
   title,
-  description,
   add,
   disabled,
 }: {
   title?: string;
-  description?: string;
   add?: () => void;
   disabled: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        {title && <h1>{title}</h1>}
-        {description && <p className="text-(--muted)">{description}</p>}
-      </div>
+    <div className="flex items-center justify-between gap-3">
+      {title && <h1>{title}</h1>}
       {add && (
         <Button
           type="button"
@@ -64,7 +59,6 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
   setBusy,
   title,
   noun,
-  description,
   data,
   watchError,
   details,
@@ -79,7 +73,6 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
 }: Pick<SettingsPage, "busy" | "setBusy"> & {
   title?: string;
   noun: string;
-  description?: string;
   data?: D;
   watchError: string;
   details: (item: T) => ReactNode;
@@ -129,7 +122,6 @@ export function ResourceList<T extends ResourceRef, D extends { items: T[] }>({
         {(!edit || title) && (
           <ListHeading
             title={edit?.kind === "create" ? "New " + noun : title}
-            description={description}
             disabled={!data || !!reason}
             add={edit ? undefined : () => navigate({ kind: "create" })}
           />

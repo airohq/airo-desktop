@@ -523,10 +523,6 @@ export function McpPage({
           ) : (
             data && (
               <>
-                <p className="text-(--muted)">
-                  Choose which tools agents and people can use through each
-                  connection.
-                </p>
                 {!data.connections.length && (
                   <p className="hint">
                     Add a connection in Tenant settings to get started.
