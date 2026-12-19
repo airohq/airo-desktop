@@ -26,7 +26,7 @@ Airo opens the current CLI account, tenant and project from kubeconfig on launch
 
 Desktop restores the last tenant and project for the chosen account. Each tenant remembers its project through the namespace in kubeconfig. Switching account, tenant or project clears the active agent and conversation.
 
-The avatar shows initials or a photo you choose locally for that account. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches refresh agents and triggers. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
+The avatar shows your account initials. Use the project menu above the agent list to switch projects. Switching also updates the CLI and kubectl selection. Kubernetes watches refresh agents and triggers. Desktop also refreshes on window focus. To reload the entire workspace after switching in another terminal, pull down from the top of the agent list with the trackpad or scroll wheel. Use **New project** in the project menu to create and select a project. New projects may take a few minutes to provision.
 
 ### Tenant model providers
 

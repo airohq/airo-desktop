@@ -2,13 +2,11 @@ import { useRef, useState } from "react";
 import {
   Building2,
   Blocks,
-  Camera,
   Check,
   ChevronDown,
   CircleUserRound,
   Folder,
   Plus,
-  Trash2,
   LogOut,
 } from "lucide-react";
 import { Providers } from "./providers";
@@ -85,13 +83,7 @@ export function ProjectMenu({
   );
 }
 
-export function UserPhoto({
-  account,
-  photo = localStorage.getItem("profile-photo:" + account),
-}: {
-  account: string;
-  photo?: string | null;
-}) {
+export function UserInitials({ account }: { account: string }) {
   const initials = account
     .split(/[@+]/)[0]
     .split(/[._ -]+/)
@@ -100,9 +92,7 @@ export function UserPhoto({
     .join("")
     .toUpperCase();
   return (
-    <span className="user-photo">
-      {photo ? <img src={photo} alt="" /> : initials || <CircleUserRound />}
-    </span>
+    <span className="user-initials">{initials || <CircleUserRound />}</span>
   );
 }
 
@@ -125,38 +115,6 @@ export function ProfileMenu(
     />
   ) : null;
   const account = props.data?.account.current ?? "";
-  const key = "profile-photo:" + account;
-  const [photo, update] = useState(() => localStorage.getItem(key));
-  const file = useRef<HTMLInputElement>(null);
-  const [error, warn] = useState("");
-  async function pick(image: File) {
-    try {
-      const source = await createImageBitmap(image);
-      const size = Math.min(source.width, source.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 112;
-      canvas
-        .getContext("2d")!
-        .drawImage(
-          source,
-          (source.width - size) / 2,
-          (source.height - size) / 2,
-          size,
-          size,
-          0,
-          0,
-          112,
-          112,
-        );
-      source.close();
-      const url = canvas.toDataURL("image/png");
-      localStorage.setItem(key, url);
-      update(url);
-      warn("");
-    } catch {
-      warn("Could not save this image. Try a smaller PNG or JPEG.");
-    }
-  }
   return (
     <footer>
       <button
@@ -166,7 +124,7 @@ export function ProfileMenu(
         title={updates?.pending ? updates.title : account}
         className="user-trigger"
       >
-        <UserPhoto account={account} photo={photo} />
+        <UserInitials account={account} />
         <span className="identity">
           <strong>{account || "Choose account"}</strong>
           <small>{props.data?.tenant.current || "Choose tenant"}</small>
@@ -184,35 +142,6 @@ export function ProfileMenu(
         >
           <Blocks size={16} /> Model providers
         </button>
-        <input
-          hidden
-          ref={file}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          onChange={(e) => {
-            const image = e.target.files?.[0];
-            if (image) void pick(image);
-            e.target.value = "";
-          }}
-        />
-        <div className="photo-options">
-          <button disabled={!account} onClick={() => file.current?.click()}>
-            <Camera size={16} />
-            {photo ? "Change photo" : "Add photo"}
-          </button>
-          {photo && (
-            <button
-              aria-label="Remove photo"
-              onClick={() => {
-                localStorage.removeItem(key);
-                update(null);
-              }}
-            >
-              <Trash2 size={15} />
-            </button>
-          )}
-          {error && <p>{error}</p>}
-        </div>
         {updates?.pending && (
           <button
             onClick={(e) => {

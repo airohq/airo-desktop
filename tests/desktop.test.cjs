@@ -358,12 +358,6 @@ test(
         scale: "css",
         animations: "disabled",
       });
-    await p
-      .locator("#profile-nav input[type=file]")
-      .setInputFiles(path.join(__dirname, "../docs/workspace.png"));
-    await p.locator(".user-photo img").waitFor();
-    await click("Remove photo");
-    await p.locator(".user-photo img").waitFor({ state: "detached" });
     await p.keyboard.press("Escape");
     await p.locator(".row").filter({ hasText: "assistant" }).click();
     await idle();

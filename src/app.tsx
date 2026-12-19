@@ -12,7 +12,7 @@ import {
   type SettingsUpdate,
 } from "./agent-settings";
 import { InteractiveBot, moods } from "./interactive-bot";
-import { ProfileMenu, ProjectMenu, UserPhoto } from "./navigation";
+import { ProfileMenu, ProjectMenu, UserInitials } from "./navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -143,7 +143,7 @@ function Accounts({ enter }: { enter: (w: Workspace) => void }) {
                 disabled={!!opening}
                 onClick={() => open(account)}
               >
-                <UserPhoto account={account} />
+                <UserInitials account={account} />
                 <span>{account}</span>
                 {opening === account ? (
                   <LoaderCircle className="animate-spin" size={17} />

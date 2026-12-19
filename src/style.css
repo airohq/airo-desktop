@@ -339,7 +339,7 @@ section header button[data-slot] svg {
   padding: 8px 10px;
   gap: 11px;
 }
-.user-photo {
+.user-initials {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -432,16 +432,6 @@ footer:has(:popover-open) .user-trigger,
 }
 .nav-menu button[aria-pressed="true"] svg {
   color: var(--violet);
-}
-.photo-options {
-  display: flex;
-  flex-wrap: wrap;
-}
-.photo-options button:first-child {
-  flex: 1;
-}
-.photo-options button + button {
-  width: auto;
 }
 .settings input {
   height: 36px;
