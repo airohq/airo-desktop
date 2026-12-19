@@ -31,8 +31,8 @@ Use sentence case. Place **Cancel** to the left of the primary action. Give dest
 
 ### Action placement
 
-- **Full pages** — Keep a fixed toolbar above the scrolling content. Back and breadcrumbs go on the left. Scope and page actions go on the right, with the primary action at the far edge.
-- **Lists, details and forms** — Use the same spot for **+ Add**, the **⋯** menu and **Create**, **Save** or **Delete** as the page changes. Keep the primary action visible while scrolling. Show progress and prevent duplicate submissions.
+- **Full pages** — Keep a fixed toolbar above the scrolling content. Back and breadcrumbs go on the left. Keep the primary action visible at the far right. On detail pages, group secondary and destructive actions in a **⋯** menu immediately to its left.
+- **Lists, details and forms** — Use the same spot for **+ Add** on lists, **Edit** on details and **Create**, **Save** or **Delete** on forms and confirmations. Show progress and prevent duplicate submissions.
 - **Sections** — Put actions that affect only one section beside its heading. Keep row actions with their item.
 - **Dialogs** — Reserve the header for title, scope and close. Right-align confirmation actions at the bottom.
 
@@ -47,7 +47,7 @@ Place the task title on the left. Show the scope immediately before the close bu
 | Task | Header context |
 | --- | --- |
 | Tenant settings, model providers, connections, new project | Tenant · acme |
-| MCP page, new agent | Folder icon and acme-development |
+| New agent | Folder icon and acme-development |
 | Add a skill or MCP to an agent, create a trigger | Folder icon and project name on the right, target agent below the title |
 | Software updates | No tenant or project |
 
@@ -67,10 +67,10 @@ Back returns to the source with its tab, scroll position and draft intact. Bread
 
 ### Resource pages
 
-Use the full workspace. Keep scope in the upper right and show a breadcrumb on nested pages, such as **MCP / github**. Each parent takes the user back to that level.
+Use the full workspace. Show the active project once in the sidebar. Repeat scope in a page header only when the sidebar is hidden or the page uses a different scope. Show a breadcrumb on nested pages, such as **MCP / github**. Each parent takes the user back to that level.
 
 - **Browse** — Show a bordered list with row dividers, key facts and **+ Add**. Support search for long lists. Open a row by click or keyboard.
-- **Inspect** — Show the item name, status and configuration read-only. Describe the result, such as **Enabled tools**, and keep choices such as **Allow selected** in the editor. Put **Edit** and **Delete** in the three-dot menu in the toolbar.
+- **Inspect** — Show the item name, status and configuration read-only. Describe the result, such as **Enabled tools**, and keep choices such as **Allow selected** in the editor. Show **Edit** directly and keep **Delete** in the three-dot menu.
 - **Change** — Open a focused form. Return to the item after editing and the list after deletion. Confirm destructive actions and protect unsaved changes.
 
 Preserve filters on return. Handle loading, empty results, errors and items removed elsewhere. Use Kubernetes watches for live updates. Escape closes the active menu first, then goes up one level.

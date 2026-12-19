@@ -193,10 +193,14 @@ test(
       );
     };
     await pageAction("Add");
-    await mcpPage
-      .locator("header")
-      .getByText("acme-development", { exact: true })
-      .waitFor();
+    assert.equal(
+      await button("Switch project").innerText(),
+      "acme-development",
+    );
+    assert.equal(
+      await mcpPage.locator("header").getByText("acme-development").count(),
+      0,
+    );
     await click("Add");
     await mcpPage.getByRole("heading", { name: "New MCP" }).waitFor();
     assert.equal(await mcpPage.getByText("Server details").count(), 0);
@@ -292,10 +296,6 @@ test(
     await mcpPage.getByText("No matches").waitFor();
     await searchMcp.fill("issues");
     const breadcrumb = mcpPage.getByRole("navigation", { name: "Breadcrumb" });
-    const action = async (name, label) => {
-      await click("Actions for " + name);
-      await p.getByRole("menuitem", { name: label }).click();
-    };
     await click("issues");
     await breadcrumb.getByText("issues", { exact: true }).waitFor();
     await mcpPage.getByText("team/repo").waitFor();
@@ -304,10 +304,11 @@ test(
       await mcpPage.getByRole("button", { name: "Refresh" }).count(),
       0,
     );
-    await pageAction("Actions for issues");
+    await pageAction("Edit");
     assert.equal(await mcpPage.getByText("Allow selected").count(), 0);
     await click("Actions for issues");
-    await p.getByRole("menuitem", { name: "Edit" }).waitFor();
+    await p.getByRole("menuitem", { name: "Delete" }).waitFor();
+    assert.equal(await p.getByRole("menuitem", { name: "Edit" }).count(), 0);
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-mcp-detail.png", scale: "css" });
     await p.keyboard.press("Escape");
@@ -316,7 +317,7 @@ test(
     assert.equal(await searchMcp.inputValue(), "issues");
     await searchMcp.clear();
     await click("issues");
-    await action("issues", "Edit");
+    await click("Edit");
     await pageAction("Save");
     assert.ok(await tool("list").isChecked());
     assert.ok(await tool("read").isChecked());
@@ -334,13 +335,14 @@ test(
       .getByRole("heading", { name: "issues", exact: true })
       .waitFor();
     await mcpPage.getByRole("heading", { name: /Enabled tools 1/ }).waitFor();
-    await action("issues", "Delete");
+    await click("Actions for issues");
+    await p.getByRole("menuitem", { name: "Delete" }).click();
     await pageAction("Delete");
     await click("Delete");
     await mcpPage.getByText("github", { exact: true }).waitFor();
     await button("issues").waitFor({ state: "detached" });
     await click("github");
-    await action("github", "Edit");
+    await click("Edit");
     assert.ok(await allTools.isChecked());
     await click("Cancel");
     await click("Back to MCP");
@@ -560,8 +562,8 @@ test(
     await mcpPage
       .locator(".mcp-body")
       .evaluate((el) => (el.scrollTop = el.scrollHeight));
-    await pageAction("Actions for github");
-    await action("github", "Edit");
+    await pageAction("Edit");
+    await click("Edit");
     await selectedTools.check();
     await pageAction("Save");
     await p.waitForFunction(() => {

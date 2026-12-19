@@ -1073,25 +1073,11 @@ dialog .error {
   align-items: center;
   gap: 10px;
 }
-.page-toolbar .dialog-scope {
-  margin-left: auto;
-  max-width: 32%;
-}
 .page-actions {
   flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.page-actions:empty {
-  display: none;
-}
-.page-toolbar .dialog-scope + .page-actions:not(:empty) {
-  border-left: 1px solid var(--line);
-  padding-left: 14px;
-  margin-left: 4px;
-}
-.cover > .page-actions {
   margin-left: auto;
 }
 .page-toolbar button[data-slot] {

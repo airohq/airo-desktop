@@ -45,31 +45,32 @@ export function ResourceActions({
   remove: () => void;
 }) {
   return (
-    <Menu.Root>
-      <Menu.Trigger asChild>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label={"Actions for " + name}
-          title="More actions"
-        >
-          <Ellipsis />
-        </Button>
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content align="end" sideOffset={6} className="resource-actions">
-          <Menu.Item onSelect={edit}>
-            <Pencil size={15} /> Edit
-          </Menu.Item>
-          <Menu.Separator className="my-1 border-t" />
-          <Menu.Item
-            onSelect={remove}
-            className="text-red-700 dark:text-red-400"
+    <>
+      <Menu.Root>
+        <Menu.Trigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label={"Actions for " + name}
+            title="More actions"
           >
-            <Trash2 size={15} /> Delete
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
+            <Ellipsis />
+          </Button>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content align="end" sideOffset={6} className="resource-actions">
+            <Menu.Item
+              onSelect={remove}
+              className="text-red-700 dark:text-red-400"
+            >
+              <Trash2 size={15} /> Delete
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      <Button size="sm" onClick={edit}>
+        <Pencil /> Edit
+      </Button>
+    </>
   );
 }

@@ -11,7 +11,6 @@ import {
   Plus,
   ChevronRight,
   Plug,
-  Folder,
 } from "lucide-react";
 import { useWatchedList, type Edit } from "./resource-list";
 
@@ -551,10 +550,6 @@ export function McpPage({
             }
           />
         )}
-        <span className="dialog-scope" title={"Project · " + scope.project}>
-          <Folder size={15} />
-          <span className="truncate">{scope.project}</span>
-        </span>
         <div className="page-actions">
           {!edit && selected && (
             <ResourceActions
