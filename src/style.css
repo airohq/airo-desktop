@@ -1003,6 +1003,7 @@ dialog .error {
   font-weight: 550;
   gap: 7px;
 }
+.runtime-summary,
 .summary > p,
 .summary > ul {
   background: var(--paper);
@@ -1010,12 +1011,21 @@ dialog .error {
   border-radius: 13px;
   font-size: 13px;
 }
+.runtime-summary,
 .summary > p,
 .summary > ul > li {
   padding: 11px 13px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   line-height: 1.6;
+}
+.runtime-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+}
+.runtime-summary dt {
+  color: var(--muted);
 }
 .triggers summary {
   display: grid;

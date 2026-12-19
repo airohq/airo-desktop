@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   ArrowLeft,
   Check,
+  Cpu,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -35,7 +36,6 @@ function Profile({ agent, bot }: Identity) {
       <span>
         <i className={agent.ready ? "ready" : ""} />
         {agent.ready ? "Ready" : "Not ready"}
-        {agent.model && " · " + agent.model}
       </span>
     </div>
   );
@@ -234,6 +234,20 @@ export function AgentDetails({
               <MarkdownText text={agent.prompt || "No instruction"} />
             </div>
           </div>
+          <div className="summary">
+            <h3>
+              <Cpu /> Runtime
+            </h3>
+            <dl className="runtime-summary">
+              <dt>Harness</dt>
+              <dd>
+                {agent.harness ||
+                  (agent.local ? "Local relay" : "Project default")}
+              </dd>
+              <dt>Model</dt>
+              <dd>{agent.model || "No model"}</dd>
+            </dl>
+          </div>
           <ItemList agent={agent} kind="skill" />
           <ItemList agent={agent} kind="mcp" />
         </>
@@ -243,7 +257,13 @@ export function AgentDetails({
   );
 }
 
-const tabs = ["General", "Knowledge", "Access", "Routines"] as const;
+const tabs = [
+  { name: "General", kind: "instruction" },
+  { name: "Runtime", kind: "runtime" },
+  { name: "Knowledge", kind: "skill" },
+  { name: "Access", kind: "mcp" },
+  { name: "Routines", kind: "trigger" },
+] as const;
 export type SettingsUpdate =
   { kind: "instruction" } | { kind: ItemKind; value: string };
 type EditorProps = Identity &
@@ -289,16 +309,14 @@ export function AgentSettings({
     (model ? models && !selected.models.includes(model) : !selected.byo);
   const dirty =
     agent.prompt !== null && (agent.prompt !== prompt || runtimeChanged);
+  const current = agent.prompt === null ? "trigger" : tabs[index].kind;
+  const editing = current === "instruction" || current === "runtime";
   const canSave =
-    index === 0 &&
+    editing &&
     dirty &&
     !needsModel &&
     (agent.prompt === prompt || !!prompt.trim()) &&
     !pending;
-  const current =
-    agent.prompt === null
-      ? "trigger"
-      : (["instruction", "skill", "mcp", "trigger"] as const)[index];
   const status =
     pending?.kind === "instruction"
       ? runtimeChanged
@@ -363,11 +381,11 @@ export function AgentSettings({
                     <X />
                   </Button>
                 </div>
-              ) : index === 0 && dirty ? (
+              ) : editing && dirty ? (
                 <Button size="sm" disabled={!canSave} onClick={save}>
                   Save
                 </Button>
-              ) : failed === current ? (
+              ) : failed === (editing ? "instruction" : current) ? (
                 <span className="save-failed">Update failed</span>
               ) : (
                 <span className="saved">
@@ -389,7 +407,7 @@ export function AgentSettings({
         ) : (
           <>
             <div role="tablist" aria-label="Agent configuration">
-              {tabs.map((name, i) => (
+              {tabs.map(({ name }, i) => (
                 <button
                   key={name}
                   id={"agent-tab-" + i}
@@ -423,29 +441,25 @@ export function AgentSettings({
               aria-labelledby={"agent-tab-" + index}
             >
               {current === "instruction" ? (
+                <React.Suspense fallback={null}>
+                  <Instruction key={agent.name} value={prompt} edit={edit} />
+                </React.Suspense>
+              ) : current === "runtime" ? (
                 <>
-                  {" "}
-                  {!expanded && (
-                    <>
-                      <HarnessFields
-                        harnesses={harnesses}
-                        harness={harness}
-                        changeHarness={changeHarness}
-                        local={agent.local}
-                        models={models}
-                        model={needsModel ? "" : model}
-                        changeModel={changeModel}
-                      />
-                      {needsModel && (
-                        <p className="hint">
-                          Choose a compatible model before saving.
-                        </p>
-                      )}
-                    </>
-                  )}{" "}
-                  <React.Suspense fallback={null}>
-                    <Instruction key={agent.name} value={prompt} edit={edit} />
-                  </React.Suspense>
+                  <HarnessFields
+                    harnesses={harnesses}
+                    harness={harness}
+                    changeHarness={changeHarness}
+                    local={agent.local}
+                    models={models}
+                    model={needsModel ? "" : model}
+                    changeModel={changeModel}
+                  />
+                  {needsModel && (
+                    <p className="hint">
+                      Choose a compatible model before saving.
+                    </p>
+                  )}
                 </>
               ) : (
                 <ItemList

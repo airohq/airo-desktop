@@ -435,6 +435,9 @@ test(
     await click("Agent settings");
     const prompt = p.getByLabel("Instruction");
     assert.equal(await prompt.innerText(), "Be helpful");
+    assert.equal(await p.getByRole("radio").count(), 0);
+    await tab("Runtime");
+    assert.equal(await prompt.count(), 0);
     const provider = p.locator(".editor").getByLabel("Provider");
     const model = p
       .locator(".editor")
@@ -461,6 +464,7 @@ test(
       JSON.parse(fs.readFileSync(file, "utf8")).agents.demo.modelConfig.name,
       "mini",
     );
+    await tab("General");
     assert.equal(await prompt.innerText(), "Be helpful");
     await click("Full page");
     assert.equal(await p.locator("main > aside").first().isVisible(), false);
@@ -504,6 +508,8 @@ test(
     }
     await click("Exit full page");
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
+    assert.equal(await model.inputValue(), "mini");
+    await p.getByRole("tab", { name: "Runtime" }).press("ArrowRight");
     assert.equal(await button("Add skill").isDisabled(), true);
     await tab("General");
     assert.equal(await prompt.locator("h2").first().innerText(), "Role");
@@ -573,6 +579,14 @@ test(
       await p.locator(".instruction-summary h2").first().innerText(),
       "Role",
     );
+    await p
+      .locator(".settings")
+      .getByRole("heading", { name: "Runtime" })
+      .waitFor();
+    assert.deepEqual(await p.locator(".runtime-summary dd").allTextContents(), [
+      "codex",
+      "mini",
+    ]);
     for (const text of ["first", "**second**"]) {
       const input = p.getByPlaceholder("Message demo");
       await input.fill(text);
