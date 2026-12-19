@@ -736,32 +736,47 @@ test(
         scale: "css",
       });
     await p.locator("dialog textarea").fill("Be helpful");
+    assert.ok(await modal.getByRole("radio", { name: /Codex/ }).isChecked());
+    await modal.getByRole("radio", { name: /Claude Code/ }).check();
     await modal.getByLabel("Provider").selectOption("Anthropic");
+    if (process.env.AIRO_PREVIEW)
+      await modal.screenshot({ path: "/tmp/airo-harness.png", scale: "css" });
     await click("Create");
     await idle();
     await click("Agent settings");
     const prompt = p.getByLabel("Instruction");
     assert.equal(await prompt.innerText(), "Be helpful");
+    assert.equal(await p.getByRole("radio").count(), 0);
+    await tab("Runtime");
+    assert.equal(await prompt.count(), 0);
     const provider = p.locator(".editor").getByLabel("Provider");
     const model = p
       .locator(".editor")
       .getByRole("combobox", { name: "Model", exact: true });
     assert.equal(await provider.inputValue(), "Anthropic");
     assert.equal(await model.inputValue(), "fast");
+    assert.ok(await p.getByRole("radio", { name: /Claude Code/ }).isChecked());
+    await p.getByRole("radio", { name: /Codex/ }).check();
+    assert.ok(await button("Save").isDisabled());
     await provider.selectOption("OpenAI");
+    await tab("General");
     await prompt.fill("Temporary edit");
+    await tab("Runtime");
     const toolbar = p.locator(".editor .page-toolbar");
     await toolbar.getByRole("button", { name: "Save", exact: true }).waitFor();
     await toolbar.getByRole("button", { name: "Cancel" }).click();
     await p.getByPlaceholder("Message demo").waitFor();
     await click("Agent settings");
     assert.equal(await prompt.innerText(), "Be helpful");
+    await tab("Runtime");
+    assert.ok(await p.getByRole("radio", { name: /Claude Code/ }).isChecked());
     assert.equal(await provider.inputValue(), "Anthropic");
     assert.equal(await model.inputValue(), "fast");
     assert.equal(
       await toolbar.getByRole("button", { name: "Cancel" }).count(),
       0,
     );
+    await p.getByRole("radio", { name: /Codex/ }).check();
     await provider.selectOption("OpenAI");
     assert.deepEqual(await model.locator("option").allTextContents(), [
       "gpt-large · large",
@@ -771,9 +786,15 @@ test(
     await click("Save");
     await idle();
     assert.equal(
+      JSON.parse(fs.readFileSync(file, "utf8")).harnesses.demo,
+      "codex",
+    );
+    assert.ok(await p.getByRole("radio", { name: /Codex/ }).isChecked());
+    assert.equal(
       JSON.parse(fs.readFileSync(file, "utf8")).agents.demo.modelConfig.name,
       "mini",
     );
+    await tab("General");
     assert.equal(await prompt.innerText(), "Be helpful");
     const instructionHeading = p.locator(".instruction-heading");
     await instructionHeading.getByRole("button", { name: "Full page" }).click();
@@ -821,6 +842,8 @@ test(
       .getByRole("button", { name: "Exit full page" })
       .click();
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
+    assert.equal(await model.inputValue(), "mini");
+    await p.getByRole("tab", { name: "Runtime" }).press("ArrowRight");
     assert.equal(await button("Add").isDisabled(), true);
     await tab("General");
     assert.equal(await prompt.locator("h2").first().innerText(), "Role");
@@ -909,6 +932,14 @@ test(
       await p.locator(".instruction-summary h2").first().innerText(),
       "Role",
     );
+    await p
+      .locator(".settings")
+      .getByRole("heading", { name: "Runtime" })
+      .waitFor();
+    assert.deepEqual(await p.locator(".runtime-summary dd").allTextContents(), [
+      "codex",
+      "mini",
+    ]);
     for (const text of ["first", "**second**"]) {
       const input = p.getByPlaceholder("Message demo");
       await input.fill(text);
@@ -996,6 +1027,18 @@ test(
     assert.equal(await p.locator("article strong").count(), 4);
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-sessions.png", scale: "css" });
+    const stopTurn = sessionList.getByRole("button", {
+      name: /^Stop turn for/,
+    });
+    assert.equal(await stopTurn.count(), 1);
+    p.once("dialog", (d) => d.dismiss());
+    await stopTurn.click();
+    await sessionList.getByText(/working ·/).waitFor();
+    p.once("dialog", (d) => d.accept());
+    await stopTurn.click();
+    await idle();
+    await sessionList.getByText(/canceled ·/).waitFor();
+    assert.equal(await stopTurn.count(), 0);
     await click("Sessions");
     assert.equal(await sessionList.count(), 0);
     assert.equal(await p.locator("article").count(), 4);

@@ -8,7 +8,13 @@ const models = [
   ["mini", "OpenAI", "gpt-mini"],
   ["large", "OpenAI", "gpt-large"],
 ].map(([name, provider, model]) => ({
-  metadata: { name },
+  metadata: {
+    name,
+    annotations: {
+      "models.airohq.dev/api-format":
+        provider === "Anthropic" ? "messages" : "responses",
+    },
+  },
   spec: { provider, model },
 }));
 const metadata = (name) => ({ name, resourceVersion: "1", uid: name });
@@ -40,6 +46,18 @@ async function rpc(state, { id, params, method }, res, save) {
         },
       ],
     }));
+    if (tasks.length && !params.contextId)
+      tasks.push({
+        id: "earlier-task",
+        contextId: "earlier",
+        status: {
+          state: state.earlierStopped
+            ? "TASK_STATE_CANCELED"
+            : "TASK_STATE_WORKING",
+          timestamp: "2026-02-20T11:00:00Z",
+        },
+        history: [msg("Review pull requests", "ROLE_USER")],
+      });
     if (params.contextId === "failed-session")
       return res.end(
         result({
@@ -56,6 +74,17 @@ async function rpc(state, { id, params, method }, res, save) {
     return res.end(result({ tasks }));
   }
   if (method === "CancelTask") {
+    if (params.id === "earlier-task") {
+      state.earlierStopped = true;
+      save();
+      return res.end(
+        result({
+          id: params.id,
+          contextId: "earlier",
+          status: { state: "TASK_STATE_CANCELED" },
+        }),
+      );
+    }
     assert.equal(params.id, "long-task");
     state.canceled = true;
     save();
@@ -350,8 +379,20 @@ exports.start = async function (file, kubeconfig, t) {
           ? send(models.find((m) => m.metadata.name === key))
           : list(models);
       if (resource === "harnesses") {
-        const harness = { metadata: metadata("default"), spec: {} };
-        return key ? send(harness) : list([harness]);
+        const harnesses = ["claude", "codex"].map((name) => ({
+          metadata: {
+            ...metadata(name),
+            annotations: {
+              "airohq.dev/default-harness": String(name === "codex"),
+              "models.airohq.dev/api-formats":
+                name === "claude" ? "messages" : "responses",
+            },
+          },
+          spec: { [name]: {} },
+        }));
+        return key
+          ? send(harnesses.find((h) => h.metadata.name === key))
+          : list(harnesses);
       }
       if (resource === "connections") {
         if (
@@ -522,7 +563,8 @@ exports.start = async function (file, kubeconfig, t) {
       }
       if (resource === "agents") {
         if (req.method === "POST") {
-          assert.equal(body.spec.harnessRef.name, "default");
+          (state.harnesses ??= {})[body.metadata.name] =
+            body.spec.harnessRef.name;
           state.agents[body.metadata.name] = body.spec.template.inline;
           save();
           return send(body);
@@ -530,13 +572,18 @@ exports.start = async function (file, kubeconfig, t) {
         if (req.method === "PATCH") {
           assert.equal(body.metadata.resourceVersion, "1");
           await delay(500);
+          if (body.spec.harnessRef)
+            (state.harnesses ??= {})[key] = body.spec.harnessRef.name;
           Object.assign(state.agents[key], body.spec.template.inline);
           save();
           return send(body);
         }
         const agents = Object.entries(state.agents).map(([name, inline]) => ({
           metadata: metadata(name),
-          spec: { template: { inline }, harnessRef: { name: "default" } },
+          spec: {
+            template: { inline },
+            harnessRef: { name: state.harnesses?.[name] ?? "claude" },
+          },
           status: {
             conditions: [
               {

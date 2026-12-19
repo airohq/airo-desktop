@@ -40,17 +40,19 @@ Desktop submits keys directly to the cluster through the CredentialSubmission AP
 
 Click the + button beside search, enter a name and instructions, and optionally specify a harness and model. The project defaults apply when available. Click the agent name in the chat header to toggle the read-only details panel. The gear opens [Agent settings](docs/agent-settings.png). Choose **Back to chat** to return to your conversation and draft. External templates are read-only.
 
-In **General**, choose a **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
+In **Runtime**, choose a harness and a compatible **Provider** and **Model**, then click **Save**. Each choice uses a model configuration from the current project. You can also choose a model when creating an agent or keep the project default.
 
 In settings, choose **Add** under **Knowledge** for skills, **Access** for MCPs or **Routines** for triggers. Choose **Add** to attach a skill or an MCP. For a new trigger, complete the form and choose **Create**. Use the trash icon beside an item to remove it. Removing a trigger deletes it from the project after confirmation.
 
 For triggers, enter a unique name, select a connection, choose an event preset or write a custom CEL filter, and choose where replies go. Expand a trigger in settings or the read-only details panel to see its event filter, allowed senders and reply mode. Triggers refresh with the agent list.
 
-In [Instruction](docs/instruction-preview.png), type `##` followed by a space for a heading or `-` followed by a space for a bullet. Tiptap formats the text in place. Use **Full page** beside **Instruction** to hide the navigation and press Escape to bring it back. Save with ⌘S on Mac or Ctrl+S elsewhere before changing skills or MCP connections. Airo saves the Markdown source. **Cancel** discards unsaved model and instruction edits and returns to chat.
+In [Instruction](docs/instruction-preview.png), type `##` followed by a space for a heading or `-` followed by a space for a bullet. Tiptap formats the text in place. Use **Full page** beside **Instruction** to hide the navigation and press Escape to bring it back. Save with ⌘S on Mac or Ctrl+S elsewhere before changing skills or MCP connections. Airo saves the Markdown source. **Cancel** discards unsaved runtime and instruction edits and returns to chat.
 
 Changes to skills, MCPs and triggers save immediately. The dialog shows progress while adding an item. When removing an item, its row shows **Removing…** until the list refreshes.
 
 Press Enter to send, Shift+Enter for a line break. Selecting an agent starts a fresh chat. Click the history icon to open the [Sessions list](docs/sessions.png) between the agents and chat. Select a conversation to resume it or click the compose icon beside **Sessions** to start a new one. Click the history icon again to close the list and keep your chat open. Airo remembers the Sessions and agent details panels across agents and restarts on this device. On narrow windows, Sessions temporarily hides agent details. Replies stream into the transcript. Expand **Thinking summary** when the provider supplies one. Use the eye button for a live Markdown preview.
+
+In the Sessions list, **Stop turn** asks the agent to cancel the latest unfinished turn and keeps the conversation.
 
 **Stop response** requests cancellation when the gateway has assigned a task ID. Before that, or for other operations, **Stop waiting** ends the local wait. Remote operations may continue. Refresh to check the resulting state.
 

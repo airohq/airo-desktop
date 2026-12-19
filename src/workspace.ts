@@ -18,8 +18,9 @@ import type {
 } from "./api";
 
 type Resource = {
-  metadata: { name: string };
+  metadata: Metadata;
   spec: {
+    harnessRef?: { name: string };
     template?: {
       inline?: {
         systemPrompt?: string;
@@ -80,6 +81,8 @@ function parseAgent(a: Resource, triggers: Trigger[] | null): Agent {
   const spec = a.spec.template?.inline;
   return {
     name: a.metadata.name,
+    harness: a.spec.harnessRef?.name ?? "",
+    local: a.metadata.labels?.["airohq.dev/local"] === "true",
     triggers,
     prompt: spec ? (spec.systemPrompt ?? "") : null,
     model: spec?.modelConfig?.name ?? "",
@@ -129,19 +132,22 @@ const paths = (project: string) => {
     mcps: "/apis/mcp.airohq.dev/v1alpha1" + ns + "mcps",
   };
 };
-function choose(items: Runtime[], kind: string, requested?: string) {
+function preferred(items: Runtime[], kind: string) {
   const defaults = items.filter(
     (i) => i.metadata.annotations?.["airohq.dev/default-" + kind] === "true",
   );
+  return items.length === 1
+    ? items[0]
+    : defaults.sort((a, b) =>
+        (b.metadata.creationTimestamp || "").localeCompare(
+          a.metadata.creationTimestamp || "",
+        ),
+      )[0];
+}
+function choose(items: Runtime[], kind: string, requested?: string) {
   const picked = requested
     ? items.find((i) => i.metadata.name === requested)
-    : items.length === 1
-      ? items[0]
-      : defaults.sort((a, b) =>
-          (b.metadata.creationTimestamp || "").localeCompare(
-            a.metadata.creationTimestamp || "",
-          ),
-        )[0];
+    : preferred(items, kind);
   if (!picked)
     throw Error(
       requested
@@ -335,6 +341,7 @@ export async function execute(
       project: { names: [], current: "" },
       agents: [],
       models: null,
+      harnesses: null,
       servers: [],
       warning: "",
     };
@@ -351,16 +358,32 @@ export async function execute(
         throw Error("Select a project to continue.");
       w.project.current = scope.project;
       const p = paths(scope.project);
-      const [agents, mcps, models] = await Promise.all([
+      const [agents, mcps, models, harnesses] = await Promise.all([
         snapshot(k, scope),
         serverNames(k, scope.project).catch((e) => {
           w.warning = e.message;
           return null;
         }),
         k.json(p.models).catch(() => null),
+        k.json(p.harnesses).catch(() => null),
       ]);
       w.agents = agents;
       w.servers = mcps ?? [];
+      if (harnesses) {
+        const items: Runtime[] = harnesses.items ?? [];
+        const selected = preferred(items, "harness");
+        w.harnesses = items.map((h) => ({
+          name: h.metadata.name,
+          kind:
+            ["claude", "codex", "kagent"].find((key) => h.spec[key]) ??
+            h.metadata.name,
+          preferred: h === selected,
+          byo: !!h.spec.byo,
+          models: (models?.items ?? [])
+            .filter((m: Runtime) => accepts(h, m))
+            .map((m: Runtime) => m.metadata.name),
+        }));
+      }
       w.models = models ? parseModels(models.items ?? []) : null;
     } catch (e) {
       w.warning = (e as Error).message;
@@ -518,14 +541,23 @@ export async function execute(
       const patch: Record<string, unknown> = {};
       if (a.op === "update") {
         if (a.prompt !== undefined) patch.systemPrompt = a.prompt;
-        if (a.model) {
+        if (a.harness || a.model) {
+          if (
+            a.harness &&
+            current.metadata.labels?.["airohq.dev/local"] === "true"
+          )
+            throw Error("Local agents must keep their relay harness.");
+          const harness = a.harness || current.spec.harnessRef.name;
+          const model = a.model || inline.modelConfig?.name;
           const [h, m] = await Promise.all([
-            k.json(p.harnesses + "/" + name(current.spec.harnessRef.name)),
-            k.json(p.models + "/" + name(a.model)),
+            k.json(p.harnesses + "/" + name(harness)),
+            model ? k.json(p.models + "/" + name(model)) : undefined,
           ]);
-          if (!accepts(h, m))
+          if (!m && !h.spec.byo)
+            throw Error("Choose a model for this harness.");
+          if (m && !accepts(h, m))
             throw Error("This harness does not support the selected model.");
-          patch.modelConfig = { name: a.model, namespace: null };
+          if (a.model) patch.modelConfig = { name: a.model, namespace: null };
         }
       } else if (a.kind === "skill") {
         const skills = inline.skills ?? [];
@@ -560,7 +592,11 @@ export async function execute(
       } else throw Error("Unsupported tool");
       await k.json(url, "PATCH", {
         metadata,
-        spec: { template: { inline: patch } },
+        spec: {
+          harnessRef:
+            a.op === "update" && a.harness ? { name: a.harness } : undefined,
+          template: { inline: patch },
+        },
       });
       return;
     }
@@ -594,6 +630,7 @@ export async function execute(
       }
       return chat(k, a, emit);
     }
+    case "cancelTask":
     case "sessions":
     case "history":
       return chat(k, a, emit);

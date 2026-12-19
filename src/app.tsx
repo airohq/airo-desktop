@@ -1,7 +1,7 @@
-import { DialogHeader, Field, FormActions } from "./ui/dialog";
+import { DialogHeader, FormActions } from "./ui/dialog";
 import { McpPage } from "./mcps";
 import { MarkdownText } from "./markdown-text";
-import { ModelFields } from "./model-fields";
+import { HarnessFields } from "./harness-fields";
 import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
 import { TriggerFields } from "./trigger-fields";
@@ -238,6 +238,7 @@ function WorkspaceView({
     warn("");
   }
   const [query, search] = useState("");
+  const [harness, setHarness] = useState<string>();
   const [model, setModel] = useState<string>();
   const [prompt, edit] = useState("");
   const [draft, compose] = useState("");
@@ -302,7 +303,8 @@ function WorkspaceView({
   const selected = w?.agents.find((a) => a.name === agent);
   const promptChanged = prompt !== (selected?.prompt ?? "");
   const modelChanged = model !== undefined && model !== selected?.model;
-  const dirty = promptChanged || modelChanged;
+  const harnessChanged = harness !== undefined && harness !== selected?.harness;
+  const dirty = promptChanged || modelChanged || harnessChanged;
   const scope = {
     account: w?.account.current ?? "",
     tenant: w?.tenant.current ?? "",
@@ -314,6 +316,14 @@ function WorkspaceView({
       !(dirty || draft || mcpDirty) ||
       confirm("Discard unsaved edits and drafts?")
     );
+  }
+  function cancelTurn(sessionId: string, taskId: string) {
+    void run("Stopping turn", async () => {
+      await request({ op: "cancelTask", ...target, taskId });
+      setSessions(await request({ op: "sessions", ...target }));
+      if (sessionId === id)
+        show(await request({ op: "history", ...target, id }));
+    });
   }
   function openSession(next: string) {
     if (next && next === id) return;
@@ -362,6 +372,7 @@ function WorkspaceView({
     const active = unchanged ? next : undefined;
     select(active?.name ?? "");
     setModel(undefined);
+    setHarness(undefined);
     edit(active?.prompt ?? "");
     if (!keepChat || !active) {
       manage(false);
@@ -495,6 +506,7 @@ function WorkspaceView({
     reset();
     manage(false);
     setModel(undefined);
+    setHarness(undefined);
     select(name);
     edit(w?.agents.find((a) => a.name === name)?.prompt ?? "");
     setSessions([]);
@@ -876,6 +888,11 @@ function WorkspaceView({
                 openMcp={openMcp}
                 agent={selected}
                 bot={bot}
+                harnesses={w.harnesses}
+                harness={harness ?? selected.harness}
+                changeHarness={(name) =>
+                  setHarness(name === selected.harness ? undefined : name)
+                }
                 models={w.models}
                 model={model ?? selected.model}
                 changeModel={(name) =>
@@ -893,6 +910,7 @@ function WorkspaceView({
                       op: "update",
                       ...target,
                       prompt: promptChanged ? prompt : undefined,
+                      harness: harnessChanged ? harness : undefined,
                       model: modelChanged ? model : undefined,
                     });
                     await load(agent, true);
@@ -904,6 +922,7 @@ function WorkspaceView({
                     warn("");
                   }
                   setModel(undefined);
+                  setHarness(undefined);
                   edit(selected.prompt ?? "");
                   manage(false);
                 }}
@@ -911,6 +930,7 @@ function WorkspaceView({
             )}
             {historyOpen && !managing && (
               <SessionList
+                cancel={cancelTurn}
                 sessions={sessions}
                 active={id}
                 open={openSession}
@@ -1202,19 +1222,16 @@ function WorkspaceView({
                       Instruction
                       <textarea name="prompt" required />
                     </label>
-                    <Field
-                      label="Harness (optional)"
-                      help="Leave blank to use the project default."
-                    >
-                      <input name="harness" />
-                    </Field>
-                    <ModelFields models={w.models} />
+                    <HarnessFields harnesses={w.harnesses} models={w.models} />
                   </>
                 )}
                 <FormActions
                   action={form === "skill" || form === "mcp" ? "Add" : "Create"}
                   cancel={cancelForm}
-                  disabled={form === "mcp" && !availableServers.length}
+                  disabled={
+                    (form === "mcp" && !availableServers.length) ||
+                    (form === "agent" && !w.harnesses?.length)
+                  }
                 />
               </fieldset>
             </form>

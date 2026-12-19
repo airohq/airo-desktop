@@ -1,5 +1,5 @@
 import React from "react";
-import { SquarePen } from "lucide-react";
+import { CircleStop, SquarePen } from "lucide-react";
 import type { Session } from "./api";
 import { Button } from "./ui/button";
 
@@ -24,11 +24,13 @@ function lastActive(timestamp?: string) {
 export function SessionList({
   sessions,
   active,
+  cancel,
   open,
   close,
 }: {
   sessions: Session[];
   active: string;
+  cancel: (id: string, taskId: string) => void;
   open: (id: string) => void;
   close: () => void;
 }) {
@@ -57,23 +59,44 @@ export function SessionList({
         {sessions.map((s) => {
           const prompt = s.firstPrompt?.trim() || "Untitled session";
           const timestamp = s.lastActive || s.started;
+          const taskId = s.cancelTaskId;
           const date = lastActive(timestamp);
           return (
-            <button
-              key={s.id}
-              aria-current={active === s.id}
-              title={prompt + " · " + s.id}
-              onClick={() => open(s.id)}
-            >
-              <span>{prompt}</span>
-              <small>
-                {date ? (
-                  <time dateTime={timestamp}>{date}</time>
-                ) : (
-                  "Session " + s.id.slice(-6)
-                )}
-              </small>
-            </button>
+            <div className="session-row" key={s.id}>
+              <button
+                aria-current={active === s.id}
+                title={prompt + " · " + s.id}
+                onClick={() => open(s.id)}
+              >
+                <span>{prompt}</span>
+                <small>
+                  {s.state && s.state + " · "}
+                  {date ? (
+                    <time dateTime={timestamp}>{date}</time>
+                  ) : (
+                    "Session " + s.id.slice(-6)
+                  )}
+                </small>
+              </button>
+              {taskId && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Stop turn"
+                  aria-label={"Stop turn for " + prompt}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Stop the current turn? The session will remain available.",
+                      )
+                    )
+                      cancel(s.id, taskId);
+                  }}
+                >
+                  <CircleStop />
+                </Button>
+              )}
+            </div>
           );
         })}
       </div>

@@ -34,13 +34,23 @@ export type Agent = {
   triggers: Trigger[] | null;
   name: string;
   prompt: string | null;
+  harness: string;
+  local: boolean;
   model: string;
   skills: string[];
   servers: string[];
   ready: boolean;
 };
 export type ModelConfig = { name: string; provider: string; model: string };
+export type Harness = {
+  name: string;
+  kind: string;
+  preferred: boolean;
+  byo: boolean;
+  models: string[];
+};
 export type Workspace = {
+  harnesses: Harness[] | null;
   models: ModelConfig[] | null;
   account: Choice;
   tenant: Choice;
@@ -51,6 +61,8 @@ export type Workspace = {
 };
 export type Session = {
   id: string;
+  state?: string;
+  cancelTaskId?: string;
   firstPrompt?: string;
   lastActive?: string;
   started?: string;
@@ -78,6 +90,7 @@ export type Action =
           }
         | {
             op: "update";
+            harness?: string;
             prompt?: string;
             model?: string;
           }
@@ -92,6 +105,7 @@ export type Action =
         | { op: "deleteTrigger"; name: string }
         | { op: "tool"; kind: "skill" | "mcp"; add: boolean; value: string }
         | { op: "sessions" }
+        | { op: "cancelTask"; taskId: string }
         | { op: "history"; id: string }
         | { op: "chat"; id?: string; text: string }
       ));
