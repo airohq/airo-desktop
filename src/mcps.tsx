@@ -343,10 +343,7 @@ function McpDetails({ item, data }: { item: ManagedMcp; data: McpList }) {
         <p>All resources</p>
       )}
       <h2>
-        Tools <span className="agent-count">{tools.length}</span>
-        <span className="ml-auto text-[13px] font-normal text-(--muted)">
-          {item.tools.length ? "Allow selected" : "Allow all"}
-        </span>
+        Enabled tools <span className="agent-count">{tools.length}</span>
       </h2>
       {tools.length ? (
         <ul className="mcp-catalog">
@@ -525,7 +522,7 @@ export function McpPage({
   if (edit && selection) parents.push({ label: selection.name, open: back });
   return (
     <section aria-label="MCP" className="mcp-page">
-      <header>
+      <header className="page-toolbar">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -558,34 +555,48 @@ export function McpPage({
           <Folder size={15} />
           <span className="truncate">{scope.project}</span>
         </span>
+        <div className="page-actions">
+          {!edit && selected && (
+            <ResourceActions
+              name={selected.name}
+              edit={() => navigate({ kind: "edit", item: selected })}
+              remove={() => navigate({ kind: "delete", item: selected })}
+            />
+          )}
+          {!nested && (
+            <Button
+              disabled={!data?.connections.length}
+              size="sm"
+              onClick={() => navigate({ kind: "create" })}
+            >
+              <Plus /> Add
+            </Button>
+          )}
+          {edit && data && (
+            <FormActions
+              form="mcp-form"
+              action={
+                edit.kind === "create"
+                  ? "Create"
+                  : edit.kind === "edit"
+                    ? "Save"
+                    : "Delete"
+              }
+              cancel={() => navigate()}
+            />
+          )}
+        </div>
       </header>
       <div className="mcp-body" key={edit?.kind ?? selection?.uid ?? "list"}>
         <div className="mcp-content">
-          <div className="mcp-heading">
-            <h1 tabIndex={-1} ref={focusTitle}>
-              {title}
-            </h1>
-            {!edit && selected && (
-              <ResourceActions
-                name={selected.name}
-                edit={() => navigate({ kind: "edit", item: selected })}
-                remove={() => navigate({ kind: "delete", item: selected })}
-              />
-            )}
-            {!nested && (
-              <Button
-                disabled={!data?.connections.length}
-                size="sm"
-                onClick={() => navigate({ kind: "create" })}
-              >
-                <Plus /> Add
-              </Button>
-            )}
-          </div>
+          <h1 tabIndex={-1} ref={focusTitle}>
+            {title}
+          </h1>
           {watchError && <p role="status">{watchError}</p>}
           {!data && !watchError && <p role="status">Loading…</p>}
           {edit && data ? (
             <form
+              id="mcp-form"
               onChange={(event) => {
                 if (
                   event.target instanceof HTMLSelectElement ||
@@ -619,16 +630,6 @@ export function McpPage({
                     item={edit.kind === "edit" ? edit.item : undefined}
                   />
                 )}
-                <FormActions
-                  action={
-                    edit.kind === "create"
-                      ? "Create"
-                      : edit.kind === "edit"
-                        ? "Save"
-                        : "Delete"
-                  }
-                  cancel={() => navigate()}
-                />
               </fieldset>
             </form>
           ) : selection ? (

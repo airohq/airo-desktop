@@ -88,9 +88,11 @@ export function Field({
 
 export function FormActions({
   action,
+  form,
   cancel,
   disabled,
 }: {
+  form?: string;
   action: "Create" | "Add" | "Save" | "Delete";
   cancel: () => void;
   disabled?: boolean;
@@ -102,6 +104,7 @@ export function FormActions({
       </Button>
       <Button
         type="submit"
+        form={form}
         disabled={disabled}
         className={action === "Delete" ? "bg-red-700 hover:bg-red-800" : ""}
       >

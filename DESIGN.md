@@ -29,6 +29,13 @@ Use the shortest verb that makes the outcome clear in context. A form titled **N
 
 Use sentence case. Place **Cancel** to the left of the primary action. Give destructive actions a red button, name the affected item in the confirmation and explain the impact. Give icon buttons accessible names that include the target, such as **Delete acme-support**. Use specific verbs for distinct outcomes such as **Install**, **Retry** and **Restart now**.
 
+### Action placement
+
+- **Full pages** — Keep a fixed toolbar above the scrolling content. Back and breadcrumbs go on the left. Scope and page actions go on the right, with the primary action at the far edge.
+- **Lists, details and forms** — Use the same spot for **+ Add**, the **⋯** menu and **Create**, **Save** or **Delete** as the page changes. Keep the primary action visible while scrolling. Show progress and prevent duplicate submissions.
+- **Sections** — Put actions that affect only one section beside its heading. Keep row actions with their item.
+- **Dialogs** — Reserve the header for title, scope and close. Right-align confirmation actions at the bottom.
+
 ### Headings
 
 Use a clear title on its own for pages, dialogs and sections. Omit explanatory subtitles. Put guidance next to the control it explains or in an empty state that tells the user what to do next. Keep scope, target names and destructive warnings visible.
@@ -63,7 +70,7 @@ Back returns to the source with its tab, scroll position and draft intact. Bread
 Use the full workspace. Keep scope in the upper right and show a breadcrumb on nested pages, such as **MCP / github**. Each parent takes the user back to that level.
 
 - **Browse** — Show a bordered list with row dividers, key facts and **+ Add**. Support search for long lists. Open a row by click or keyboard.
-- **Inspect** — Show the item name, status and configuration read-only. Put **Edit** and **Delete** in the three-dot menu beside the title.
+- **Inspect** — Show the item name, status and configuration read-only. Describe the result, such as **Enabled tools**, and keep choices such as **Allow selected** in the editor. Put **Edit** and **Delete** in the three-dot menu in the toolbar.
 - **Change** — Open a focused form. Return to the item after editing and the list after deletion. Confirm destructive actions and protect unsaved changes.
 
 Preserve filters on return. Handle loading, empty results, errors and items removed elsewhere. Use Kubernetes watches for live updates. Escape closes the active menu first, then goes up one level.

@@ -326,7 +326,7 @@ export function AgentSettings({
         }
       }}
     >
-      <div className="cover">
+      <div className="page-toolbar cover">
         {!expanded && (
           <Button
             disabled={!!pending}
@@ -339,7 +339,7 @@ export function AgentSettings({
           </Button>
         )}
         {(agent.prompt !== null || pending || failed) && (
-          <div>
+          <div className="page-actions">
             {current === "instruction" && (
               <Button
                 disabled={!!pending}

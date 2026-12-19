@@ -180,6 +180,19 @@ test(
     await click("Close Tenant settings");
     const mcpPage = p.getByRole("region", { name: "MCP", exact: true });
     await click("MCP");
+    const pageAction = async (name) => {
+      const action = mcpPage
+        .locator("header")
+        .getByRole("button", { name, exact: true });
+      await action.waitFor();
+      const bounds = await action.boundingBox();
+      const page = await mcpPage.boundingBox();
+      assert.ok(
+        bounds.y + bounds.height <= page.y + 56 &&
+          page.x + page.width - bounds.x - bounds.width <= 24,
+      );
+    };
+    await pageAction("Add");
     await mcpPage
       .locator("header")
       .getByText("acme-development", { exact: true })
@@ -199,6 +212,7 @@ test(
       ),
       /Separate names with commas/,
     );
+    await pageAction("Create");
     await mcpPage.getByLabel("MCP name").fill("issues");
     await mcpPage
       .getByRole("combobox", { name: "Connection" })
@@ -290,6 +304,8 @@ test(
       await mcpPage.getByRole("button", { name: "Refresh" }).count(),
       0,
     );
+    await pageAction("Actions for issues");
+    assert.equal(await mcpPage.getByText("Allow selected").count(), 0);
     await click("Actions for issues");
     await p.getByRole("menuitem", { name: "Edit" }).waitFor();
     if (process.env.AIRO_PREVIEW)
@@ -301,6 +317,7 @@ test(
     await searchMcp.clear();
     await click("issues");
     await action("issues", "Edit");
+    await pageAction("Save");
     assert.ok(await tool("list").isChecked());
     assert.ok(await tool("read").isChecked());
     assert.equal(await tool("write").isChecked(), false);
@@ -316,8 +333,9 @@ test(
     await mcpPage
       .getByRole("heading", { name: "issues", exact: true })
       .waitFor();
-    await mcpPage.getByRole("heading", { name: /Tools 1/ }).waitFor();
+    await mcpPage.getByRole("heading", { name: /Enabled tools 1/ }).waitFor();
     await action("issues", "Delete");
+    await pageAction("Delete");
     await click("Delete");
     await mcpPage.getByText("github", { exact: true }).waitFor();
     await button("issues").waitFor({ state: "detached" });
@@ -539,8 +557,13 @@ test(
         path: "/tmp/airo-mcp-detail-small.png",
         scale: "css",
       });
+    await mcpPage
+      .locator(".mcp-body")
+      .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pageAction("Actions for github");
     await action("github", "Edit");
     await selectedTools.check();
+    await pageAction("Save");
     await p.waitForFunction(() => {
       const body = document.querySelector(".mcp-body");
       return body.scrollHeight <= body.clientHeight;

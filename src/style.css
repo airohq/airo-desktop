@@ -301,7 +301,7 @@ header :is(button, select),
 }
 .sidebar-actions button[data-slot],
 .agent-pill,
-section header button[data-slot] {
+section header > button[data-slot] {
   height: 34px;
   border-radius: 20px;
   box-shadow: 0 1px 3px #10182808;
@@ -309,16 +309,16 @@ section header button[data-slot] {
   background: var(--paper);
 }
 .sidebar-actions button[data-slot],
-section header button[data-slot] {
+section header > button[data-slot] {
   width: 34px;
 }
 .sidebar-actions button[data-slot]:hover,
 .agent-pill:hover,
-section header button[data-slot]:hover {
+section header > button[data-slot]:hover {
   background: var(--over);
 }
 .sidebar-actions button[data-slot] svg,
-section header button[data-slot] svg {
+section header > button[data-slot] svg {
   width: 17px;
   height: 17px;
   stroke-width: 1.75;
@@ -496,7 +496,7 @@ section header {
   grid-column: 1;
   justify-self: start;
 }
-section header button[data-slot] {
+section header > button[data-slot] {
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
@@ -1060,35 +1060,51 @@ dialog .error {
   overflow: auto;
   min-width: 0;
 }
-.cover {
+.page-toolbar {
   background: var(--paper);
   position: sticky;
   top: 0;
   z-index: 2;
   flex: none;
   app-region: drag;
-  padding: 14px 22px;
+  padding: 0 22px;
+  height: 56px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
 }
-.cover > div {
+.page-toolbar .dialog-scope {
+  margin-left: auto;
+  max-width: 32%;
+}
+.page-actions {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.page-actions:empty {
+  display: none;
+}
+.page-toolbar .dialog-scope + .page-actions:not(:empty) {
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+  margin-left: 4px;
+}
+.cover > .page-actions {
   margin-left: auto;
 }
-.cover button {
+.page-toolbar button[data-slot] {
   app-region: no-drag;
   border-radius: 22px;
 }
-.cover button[data-variant="ghost"] {
+.page-toolbar button[data-variant="ghost"] {
   color: var(--muted);
 }
-.cover button[data-variant="default"] {
+.page-toolbar button[data-variant="default"] {
   padding-inline: 20px;
 }
-.cover button:disabled {
+.page-toolbar button:disabled {
   background: var(--side);
   color: var(--muted);
   opacity: 1;
@@ -1453,7 +1469,7 @@ dialog.resource-dialog {
 
 .mcp-fields {
   display: grid;
-  height: calc(100vh - 212px - 2 * clamp(22px, 3vw, 48px));
+  flex: 1;
   min-height: 340px;
   grid-template-columns: minmax(222px, 32%) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -1635,9 +1651,7 @@ dialog.workspace-dialog {
 
 .mcp-nav,
 .agent-heading,
-.mcp-heading,
-.mcp-identity,
-.mcp-page > header {
+.mcp-identity {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1662,10 +1676,6 @@ dialog.workspace-dialog {
   padding: 18px 12px 6px;
   gap: 7px;
 }
-.mcp-page > header,
-.mcp-heading {
-  justify-content: space-between;
-}
 .mcp-body {
   overflow: auto;
   flex: 1;
@@ -1676,10 +1686,18 @@ dialog.workspace-dialog {
   margin: auto;
   font-size: 13px;
 }
-.mcp-heading {
-  margin-bottom: 6px;
+.mcp-content:has(.mcp-fields) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
-.mcp-heading h1 {
+.mcp-content form:has(.mcp-fields) {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.mcp-content h1 {
   outline: none;
   overflow-wrap: anywhere;
   font-size: 26px;
@@ -1774,9 +1792,8 @@ dialog.workspace-dialog {
   margin-top: 24px;
   min-width: 0;
 }
-.mcp-page fieldset > div:last-child {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+.mcp-page fieldset:has(.mcp-fields) {
+  flex: 1;
 }
 
 .resource-actions {
