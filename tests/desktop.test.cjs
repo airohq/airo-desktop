@@ -276,12 +276,31 @@ test(
     assert.equal(await mcpPage.getByRole("row").count(), 2);
     await searchMcp.fill("missing");
     await mcpPage.getByText("No matches").waitFor();
-    await searchMcp.clear();
+    await searchMcp.fill("issues");
+    const breadcrumb = mcpPage.getByRole("navigation", { name: "Breadcrumb" });
+    const action = async (name, label) => {
+      await click("Actions for " + name);
+      await p.getByRole("menuitem", { name: label }).click();
+    };
+    await click("issues");
+    await breadcrumb.getByText("issues", { exact: true }).waitFor();
+    await mcpPage.getByText("team/repo").waitFor();
+    await mcpPage.getByText("Agents", { exact: true }).waitFor();
     assert.equal(
       await mcpPage.getByRole("button", { name: "Refresh" }).count(),
       0,
     );
-    await click("Edit");
+    await click("Actions for issues");
+    await p.getByRole("menuitem", { name: "Edit" }).waitFor();
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({ path: "/tmp/airo-mcp-detail.png", scale: "css" });
+    await p.keyboard.press("Escape");
+    await p.getByRole("menu").waitFor({ state: "detached" });
+    await breadcrumb.getByRole("button", { name: "MCP" }).click();
+    assert.equal(await searchMcp.inputValue(), "issues");
+    await searchMcp.clear();
+    await click("issues");
+    await action("issues", "Edit");
     assert.ok(await tool("list").isChecked());
     assert.ok(await tool("read").isChecked());
     assert.equal(await tool("write").isChecked(), false);
@@ -290,18 +309,23 @@ test(
     await click("Add by name");
     assert.ok(await tool("custom_action").isChecked());
     p.once("dialog", (d) => d.dismiss());
-    await click("Back to MCP");
+    await click("Back to issues");
     assert.ok(await tool("custom_action").isChecked());
     await tool("custom_action").uncheck();
     await click("Save");
-    await mcpPage.getByText("1 tool", { exact: true }).waitFor();
-    await click("Delete issues");
+    await mcpPage
+      .getByRole("heading", { name: "issues", exact: true })
+      .waitFor();
+    await mcpPage.getByRole("heading", { name: /Tools 1/ }).waitFor();
+    await action("issues", "Delete");
     await click("Delete");
     await mcpPage.getByText("github", { exact: true }).waitFor();
-    await button("Delete issues").waitFor({ state: "detached" });
-    await click("Edit");
+    await button("issues").waitFor({ state: "detached" });
+    await click("github");
+    await action("github", "Edit");
     assert.ok(await allTools.isChecked());
     await click("Cancel");
+    await click("Back to MCP");
     await click("Back to workspace");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
@@ -509,7 +533,13 @@ test(
     await mcpPage.getByText("github", { exact: true }).waitFor();
     if (process.env.AIRO_PREVIEW)
       await p.screenshot({ path: "/tmp/airo-mcp-small.png", scale: "css" });
-    await click("Edit");
+    await click("github");
+    if (process.env.AIRO_PREVIEW)
+      await p.screenshot({
+        path: "/tmp/airo-mcp-detail-small.png",
+        scale: "css",
+      });
+    await action("github", "Edit");
     await selectedTools.check();
     await p.waitForFunction(() => {
       const body = document.querySelector(".mcp-body");
@@ -517,7 +547,11 @@ test(
     });
     p.once("dialog", (d) => d.accept());
     await p.keyboard.press("Escape");
-    await mcpPage.getByText("github", { exact: true }).waitFor();
+    await mcpPage
+      .getByRole("heading", { name: "github", exact: true })
+      .waitFor();
+    await p.keyboard.press("Escape");
+    await button("github").waitFor();
     await p.keyboard.press("Escape");
     await mcpPage.waitFor({ state: "detached" });
     assert.equal(

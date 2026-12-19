@@ -11,6 +11,7 @@
     "package": "npm run build && electron-builder --config electron-builder.cjs --dir --publish never"
   },
   "devDependencies": {
+    "@radix-ui/react-dropdown-menu": "^2.3.1",
     "@radix-ui/react-slot": "^1.5.3",
     "@tailwindcss/vite": "^4.3.5",
     "@tiptap/extension-image": "^3.35.2",

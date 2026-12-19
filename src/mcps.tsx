@@ -1,3 +1,4 @@
+import { Breadcrumb, ResourceActions } from "./ui/resource-page";
 import { Field, FormActions } from "./ui/dialog";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { McpList, ManagedMcp, McpTool, Scope } from "./api";
@@ -8,7 +9,7 @@ import {
   Search,
   ListChecks,
   Plus,
-  Trash2,
+  ChevronRight,
   Plug,
   Folder,
 } from "lucide-react";
@@ -283,19 +284,93 @@ function names(form: FormData, key: string) {
   ];
 }
 
-function McpRow({
-  item,
-  open,
-}: {
-  item: ManagedMcp;
-  open: (next: Edit<ManagedMcp>) => void;
-}) {
-  const callers = item.callers;
-  const audience = callers
-    ? [callers.agents && "Agents", callers.people && "People"]
-        .filter(Boolean)
-        .join(", ") || "No callers"
-    : null;
+function focusTitle(title: HTMLHeadingElement | null) {
+  title?.focus({ preventScroll: true });
+}
+
+function audience({ callers }: ManagedMcp) {
+  if (!callers) return null;
+  return (
+    [callers.agents && "Agents", callers.people && "People"]
+      .filter(Boolean)
+      .join(", ") || "No callers"
+  );
+}
+
+function Status({ item }: { item: ManagedMcp }) {
+  return (
+    <span className="mcp-status" data-status={item.status}>
+      {item.status}
+    </span>
+  );
+}
+
+function McpDetails({ item, data }: { item: ManagedMcp; data: McpList }) {
+  const catalog = new Map(
+    data.connections
+      .find((c) => c.name === item.connection)
+      ?.tools.map((t) => [t.name, t.description]),
+  );
+  const tools = item.tools.length ? item.tools : [...catalog.keys()];
+  return (
+    <div className="mcp-details-page">
+      <dl>
+        <div>
+          <dt>Connection</dt>
+          <dd>{item.connection}</dd>
+        </div>
+        <div>
+          <dt>Status</dt>
+          <dd>
+            <Status item={item} />
+          </dd>
+        </div>
+        <div>
+          <dt>Available to</dt>
+          <dd>{audience(item) ?? "Unknown"}</dd>
+        </div>
+      </dl>
+      <h2>Resources</h2>
+      {item.resources.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {item.resources.map((name) => (
+            <li className="rounded-md border bg-(--side) px-2 py-1" key={name}>
+              {name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>All resources</p>
+      )}
+      <h2>
+        Tools <span className="agent-count">{tools.length}</span>
+        <span className="ml-auto text-[13px] font-normal text-(--muted)">
+          {item.tools.length ? "Allow selected" : "Allow all"}
+        </span>
+      </h2>
+      {tools.length ? (
+        <ul className="mcp-catalog">
+          {tools.map((name) => (
+            <li key={name}>
+              <details>
+                <summary>
+                  <ChevronDown size={15} />
+                  <span>{toolLabel(name)}</span>
+                  <code>{name}</code>
+                </summary>
+                <p>{catalog.get(name) || "No description available."}</p>
+              </details>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3">No tools reported yet.</p>
+      )}
+    </div>
+  );
+}
+
+function McpRow({ item, open }: { item: ManagedMcp; open: () => void }) {
   return (
     <tr>
       <td>
@@ -304,16 +379,16 @@ function McpRow({
             <Plug size={18} />
           </span>
           <div>
-            <strong>{item.name}</strong>
+            <button className="mcp-link" onClick={open}>
+              {item.name}
+            </button>
             <small>{item.connection}</small>
           </div>
         </div>
       </td>
       <td>
-        <span className="mcp-status" data-status={item.status}>
-          {item.status}
-        </span>
-        <small>{audience}</small>
+        <Status item={item} />
+        <small>{audience(item)}</small>
       </td>
       <td>
         <span title={item.tools.join(", ")}>
@@ -329,24 +404,7 @@ function McpRow({
         </small>
       </td>
       <td>
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => open({ kind: "edit", item })}
-          >
-            Edit
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={"Delete " + item.name}
-            title={"Delete " + item.name}
-            onClick={() => open({ kind: "delete", item })}
-          >
-            <Trash2 />
-          </Button>
-        </div>
+        <ChevronRight className="text-(--muted)" size={16} />
       </td>
     </tr>
   );
@@ -368,11 +426,13 @@ export function McpPage({
   setDirty: (dirty: boolean) => void;
 }) {
   const [edit, setEdit] = useState<Edit<ManagedMcp>>();
+  const [selection, select] = useState<Pick<ManagedMcp, "name" | "uid">>();
   const [filter, search] = useState("");
   const { data, watchError } = useWatchedList(
     { op: "listMcps", scope },
     (data) => onServers(data.items.map((s) => s.name)),
   );
+  const selected = data?.items.find((i) => i.uid === selection?.uid);
   const query = filter.trim().toLowerCase();
   const items = data?.items.filter((s) =>
     [s.name, s.connection].some((v) => v.toLowerCase().includes(query)),
@@ -381,15 +441,24 @@ export function McpPage({
     setEdit(next);
     setDirty(false);
   }
+  function list() {
+    if (!canLeave()) return;
+    select(undefined);
+    navigate();
+  }
   function back() {
-    if (!edit) onBack();
-    else if (canLeave()) navigate();
+    if (edit) {
+      if (canLeave()) navigate();
+    } else if (selection) list();
+    else onBack();
   }
   const escape = useEffectEvent((event: KeyboardEvent) => {
     if (
       event.key !== "Escape" ||
       event.defaultPrevented ||
-      document.querySelector("dialog[open], main[inert], :popover-open")
+      document.querySelector(
+        "dialog[open], main[inert], :popover-open, [role=menu]",
+      )
     )
       return;
     if (
@@ -411,6 +480,7 @@ export function McpPage({
         scope,
         server: change.item,
       });
+      select(undefined);
     } else {
       const tools = form.getAll("tools").map(String);
       if (!tools.length && form.get("policy") !== "all")
@@ -440,28 +510,58 @@ export function McpPage({
   }
   const title = edit
     ? { create: "New MCP", edit: "Edit MCP", delete: "Delete MCP" }[edit.kind]
-    : "MCP";
+    : (selection?.name ?? "MCP");
+  const nested = !!edit || !!selection;
+  const parents = [{ label: "MCP", open: list }];
+  if (edit && selection) parents.push({ label: selection.name, open: back });
   return (
     <section aria-label="MCP" className="mcp-page">
       <header>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={edit ? "Back to MCP" : "Back to workspace"}
+          aria-label={
+            edit && selection
+              ? "Back to " + selection.name
+              : nested
+                ? "Back to MCP"
+                : "Back to workspace"
+          }
           onClick={back}
         >
           <ArrowLeft />
         </Button>
+        {nested && (
+          <Breadcrumb
+            parents={parents}
+            current={
+              edit && selection
+                ? edit.kind === "edit"
+                  ? "Edit"
+                  : "Delete"
+                : title
+            }
+          />
+        )}
         <span className="dialog-scope" title={"Project · " + scope.project}>
           <Folder size={15} />
           <span className="truncate">{scope.project}</span>
         </span>
       </header>
-      <div className="mcp-body" key={title}>
+      <div className="mcp-body" key={edit?.kind ?? selection?.uid ?? "list"}>
         <div className="mcp-content">
           <div className="mcp-heading">
-            <h1>{title}</h1>
-            {!edit && (
+            <h1 tabIndex={-1} ref={focusTitle}>
+              {title}
+            </h1>
+            {!edit && selected && (
+              <ResourceActions
+                name={selected.name}
+                edit={() => navigate({ kind: "edit", item: selected })}
+                remove={() => navigate({ kind: "delete", item: selected })}
+              />
+            )}
+            {!nested && (
               <Button
                 disabled={!data?.connections.length}
                 size="sm"
@@ -520,6 +620,16 @@ export function McpPage({
                 />
               </fieldset>
             </form>
+          ) : selection ? (
+            selected && data ? (
+              <McpDetails item={selected} data={data} />
+            ) : (
+              data && (
+                <p role="status">
+                  This MCP is no longer available in this project.
+                </p>
+              )
+            )
           ) : (
             data && (
               <>
@@ -549,13 +659,19 @@ export function McpPage({
                           <th>Status</th>
                           <th>Access</th>
                           <th>
-                            <span className="sr-only">Actions</span>
+                            <span className="sr-only">Details</span>
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {items.map((item) => (
-                          <McpRow key={item.uid} item={item} open={navigate} />
+                          <McpRow
+                            key={item.uid}
+                            item={item}
+                            open={() =>
+                              select({ uid: item.uid, name: item.name })
+                            }
+                          />
                         ))}
                       </tbody>
                     </table>

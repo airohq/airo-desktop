@@ -1680,6 +1680,8 @@ dialog.workspace-dialog {
   margin-bottom: 6px;
 }
 .mcp-heading h1 {
+  outline: none;
+  overflow-wrap: anywhere;
   font-size: 26px;
   font-weight: 650;
   letter-spacing: -0.03em;
@@ -1775,4 +1777,119 @@ dialog.workspace-dialog {
 .mcp-page fieldset > div:last-child {
   border-top: 1px solid var(--line);
   padding-top: 16px;
+}
+
+.resource-actions {
+  min-width: 155px;
+  padding: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow:
+    0 6px 22px #1018281c,
+    0 1px 3px #10182810;
+}
+.resource-actions [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+  font-size: 13px;
+}
+.resource-actions [data-highlighted] {
+  background: var(--over);
+}
+.mcp-list tbody tr {
+  position: relative;
+}
+.mcp-link {
+  text-align: left;
+  font-weight: 600;
+  outline: none;
+}
+.mcp-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.mcp-list tbody tr:hover,
+.mcp-list tbody tr:has(:focus-visible) {
+  background: var(--side);
+}
+.mcp-link:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--violet);
+}
+.mcp-details-page {
+  overflow-wrap: anywhere;
+}
+.mcp-details-page dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 0;
+  margin-top: 22px;
+}
+.mcp-details-page dl div {
+  padding: 0 18px;
+}
+.mcp-details-page dl div + div {
+  border-left: 1px solid var(--line);
+}
+.mcp-details-page dt {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.mcp-details-page dd {
+  font-weight: 550;
+}
+.mcp-details-page h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 26px 0 10px;
+}
+.mcp-catalog {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mcp-catalog li + li {
+  border-top: 1px solid var(--line);
+}
+.mcp-catalog summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.mcp-catalog summary:hover,
+.mcp-catalog details[open] {
+  background: var(--side);
+}
+.mcp-catalog summary svg {
+  flex: none;
+  color: var(--muted);
+  transform: rotate(-90deg);
+}
+.mcp-catalog details[open] svg {
+  transform: none;
+}
+.mcp-catalog code {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  max-width: 48%;
+}
+.mcp-catalog p {
+  padding: 0 16px 14px 39px;
+  color: var(--muted);
 }

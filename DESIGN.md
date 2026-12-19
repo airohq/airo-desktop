@@ -52,12 +52,18 @@ Keep a visible label above each control. Put optional guidance directly below th
 
 For example, the **Allowed resources** field can show `owner/repository` as a placeholder and “Separate names with commas. Leave blank for all resources.” underneath. Keep errors and destructive consequences prominent and separate from routine hints.
 
-### Lists and implementation
+### Resource pages
 
-Use bordered lists with row dividers and a top-right **+ Add** action. Use Kubernetes watches for live data and preserve in-progress edits.
+Use the full workspace. Keep scope in the upper right and show a breadcrumb on nested pages, such as **MCP / github**. Each parent takes the user back to that level.
+
+- **Browse** — Show a bordered list with row dividers, key facts and **+ Add**. Support search for long lists. Open a row by click or keyboard.
+- **Inspect** — Show the item name, status and configuration read-only. Put **Edit** and **Delete** in the three-dot menu beside the title.
+- **Change** — Open a focused form. Return to the item after editing and the list after deletion. Confirm destructive actions and protect unsaved changes.
+
+Preserve filters on return. Handle loading, empty results, errors and items removed elsewhere. Use Kubernetes watches for live updates. Escape closes the active menu first, then goes up one level.
 
 Place **MCP** first in the scrollable sidebar, followed by a small **Agents** heading and the agent list. Keep the project switcher and account fixed. Highlight the current destination.
 
-Use the full workspace for MCP browsing, creation, editing and deletion. Keep the folder icon and project name in the upper right. Show connection, status, audience and access summaries in the list. Keep detailed tool selection in the editor.
+Use the shared [breadcrumb and actions menu](src/ui/resource-page.tsx) on detail pages.
 
 Use `DialogHeader`, `FormActions` and `Field` from [src/ui/dialog.tsx](src/ui/dialog.tsx). Use [ResourceDialog](src/resource-dialog.tsx) for tenant resource dialogs. Check light and dark appearances, long names, the minimum window size, keyboard navigation and Escape.
