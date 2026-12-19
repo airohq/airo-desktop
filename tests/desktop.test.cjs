@@ -115,8 +115,8 @@ test(
     );
     assert.equal(await p.locator(".accounts").count(), 0);
     await click("Account and tenant");
-    await click("Model providers");
-    const providers = p.getByRole("dialog", { name: "Model providers" });
+    await click("Tenant settings…");
+    const providers = p.getByRole("dialog", { name: "Tenant settings" });
     await providers.getByText("No model providers yet").waitFor();
     await click("Add provider");
     await providers.getByLabel("Provider name").fill("demo");
@@ -135,7 +135,7 @@ test(
     await click("Delete acme-demo");
     await click("Delete provider");
     await providers.getByText("No model providers yet").waitFor();
-    await click("Close providers");
+    await click("Close tenant settings");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
     fixture.unselect();

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import {
   Building2,
-  Blocks,
+  Settings,
   Check,
   ChevronDown,
   CircleUserRound,
@@ -9,7 +9,7 @@ import {
   Plus,
   LogOut,
 } from "lucide-react";
-import { Providers } from "./providers";
+import { TenantSettings } from "./tenant-settings";
 import { useUpdates } from "./updates";
 import type { Scope, Workspace } from "./api";
 
@@ -103,9 +103,12 @@ export function ProfileMenu(
     discard: () => boolean;
   },
 ) {
-  const [providers, showProviders] = useState(false);
+  const [settingsOpen, showTenantSettings] = useState(false);
   const tenant = props.data?.tenant.current ?? "";
-  const updates = useUpdates({ ...props, blocked: props.blocked || providers });
+  const updates = useUpdates({
+    ...props,
+    blocked: props.blocked || settingsOpen,
+  });
   const indicator = updates?.pending ? (
     <updates.Icon
       size={18}
@@ -137,10 +140,10 @@ export function ProfileMenu(
           disabled={!tenant || !account}
           onClick={(e) => {
             e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-            showProviders(true);
+            showTenantSettings(true);
           }}
         >
-          <Blocks size={16} /> Model providers
+          <Settings size={16} /> Tenant settings…
         </button>
         {updates?.pending && (
           <button
@@ -160,10 +163,10 @@ export function ProfileMenu(
           </button>
         </div>
       </div>
-      {providers && (
-        <Providers
+      {settingsOpen && (
+        <TenantSettings
           scope={{ account, tenant }}
-          onClose={() => showProviders(false)}
+          onClose={() => showTenantSettings(false)}
         />
       )}
       {updates?.dialog}

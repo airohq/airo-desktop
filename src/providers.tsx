@@ -1,22 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { Building2, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import type { Provider, ProviderAction, TenantScope } from "./api";
+import { useEffect, useState } from "react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import type { Provider, ProviderAction } from "./api";
 import { Button } from "./ui/button";
 
 type Edit = { kind: "create" } | { kind: "key" | "delete"; provider: Provider };
 
-export function Providers({
-  scope,
-  onClose,
-}: {
-  scope: TenantScope;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
+import type { SettingsPage } from "./tenant-settings";
+export function Providers({ scope, busy, setBusy }: SettingsPage) {
   const [items, setItems] = useState<Provider[]>();
   const [edit, setEdit] = useState<Edit>();
   const [type, setType] = useState("OpenAI");
-  const [busy, setBusy] = useState("");
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const provider = edit && edit.kind !== "create" ? edit.provider : undefined;
@@ -63,21 +57,11 @@ export function Providers({
   }
 
   useEffect(() => {
-    dialog.current?.showModal();
     void refresh();
   }, []);
 
   return (
-    <dialog
-      className="providers"
-      aria-labelledby="providers-title"
-      ref={dialog}
-      onClose={onClose}
-      onCancel={(e) => {
-        if (busy || edit) e.preventDefault();
-        if (!busy && edit) navigate();
-      }}
-    >
+    <>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -112,20 +96,6 @@ export function Providers({
       >
         <fieldset disabled={!!busy}>
           <div>
-            <div className="flex items-center justify-between">
-              <h3 className="text-(--muted)">
-                <Building2 /> Tenant · {scope.tenant}
-              </h3>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close providers"
-                onClick={() => dialog.current?.close()}
-              >
-                <X />
-              </Button>
-            </div>
             <h1 id="providers-title">Model providers</h1>
             <p className="text-(--muted)">
               Shared by all projects in this tenant.
@@ -276,6 +246,7 @@ export function Providers({
                 <Button
                   type="button"
                   variant="ghost"
+                  data-cancel
                   onClick={() => navigate()}
                 >
                   Cancel
@@ -297,17 +268,6 @@ export function Providers({
           )}
         </fieldset>
       </form>
-      {busy && (
-        <div
-          className="flex items-center justify-between px-6 pb-5"
-          role="status"
-        >
-          {busy}
-          <Button variant="ghost" onClick={() => window.airo.stop()}>
-            Stop waiting
-          </Button>
-        </div>
-      )}
       {notice && (
         <p className="px-6 pb-5" role="status">
           {notice}
@@ -318,6 +278,6 @@ export function Providers({
           {error}
         </p>
       )}
-    </dialog>
+    </>
   );
 }

@@ -1434,7 +1434,8 @@ dialog .update-check input {
   margin-top: 6px;
 }
 
-dialog.providers {
-  width: 560px;
+dialog.tenant-settings {
+  width: 800px;
+  height: min(660px, 90vh);
   overflow-wrap: anywhere;
 }

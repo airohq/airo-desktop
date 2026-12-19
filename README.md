@@ -30,7 +30,7 @@ The avatar shows your account initials. Use the project menu above the agent lis
 
 ### Tenant model providers
 
-Open **Account and tenant** at the bottom of the sidebar and choose **Model providers**. Check the tenant name in the dialog before making changes. Providers are shared across its projects, even when no project is selected.
+Open **Account and tenant** at the bottom of the sidebar and choose **Tenant settings…** → **Model providers**. Check the tenant name in the dialog before making changes. Providers are shared across its projects, even when no project is selected.
 
 Choose **Add provider**, enter a name and select a type. OpenAI-compatible providers require an HTTPS base URL including the version path. Airo prefixes the name with the tenant. After creation, choose **Set API key**, then **Refresh** to check readiness and the discovered model count. **Rotate key** replaces the shared key. Deleting a provider can interrupt agents across the tenant.
 
