@@ -1,17 +1,20 @@
+import { Mcps } from "./mcps";
 import { Connections } from "./connections";
 import { useEffect, useRef, useState } from "react";
-import { Blocks, Building2, Cable, X } from "lucide-react";
-import type { TenantScope } from "./api";
+import { Blocks, Building2, Cable, Server, X } from "lucide-react";
+import type { Scope } from "./api";
 import { Button } from "./ui/button";
 import { Providers } from "./providers";
 
 const pages = [
   { title: "Model providers", icon: Blocks, view: Providers },
   { title: "Connections", icon: Cable, view: Connections },
+  { title: "MCP servers", icon: Server, view: Mcps },
 ];
 
 export type SettingsPage = {
-  scope: TenantScope;
+  scope: Scope;
+  onServers: (names: string[]) => void;
   setBusy: (message: string) => void;
   busy: string;
 };
@@ -19,8 +22,10 @@ export type SettingsPage = {
 export function TenantSettings({
   scope,
   onClose,
+  onServers,
 }: {
-  scope: TenantScope;
+  scope: Scope;
+  onServers: (names: string[]) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -79,7 +84,12 @@ export function TenantSettings({
             ))}
           </nav>
           <div className="min-w-0 flex-1 overflow-y-auto" key={page.title}>
-            <page.view scope={scope} busy={busy} setBusy={setBusy} />
+            <page.view
+              onServers={onServers}
+              scope={scope}
+              busy={busy}
+              setBusy={setBusy}
+            />
           </div>
         </div>
         {busy && (

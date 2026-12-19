@@ -105,3 +105,7 @@ With two Linux Dev releases published, run **Actions → Linux update smoke test
 ### Tenant connections
 
 Open **Account and tenant** → **Tenant settings…** → **Connections**. Choose **Add connection**, select a connector and give the connection a name. For Slack you can restrict installation to a workspace ID. Refresh to see the install action, complete installation in your browser and refresh again to check the account. Deleting a connection affects every project that uses it.
+
+### Project MCP servers
+
+Open **Tenant settings…** → **MCP servers**. Servers belong to the current project. To manage a different project, switch projects in the sidebar first. Select a tenant connection and enter comma-separated tool and resource names. Blank lists allow all tools or all resources. Refresh to see whether agents and people can use the server. Adding a server to an agent is a separate step in agent settings.

@@ -25,6 +25,7 @@ type Connection = Resource & {
   spec: { connectorRef: { name: string } };
   status?: {
     account?: { name: string };
+    mcp?: { tools?: { name: string }[] };
     install?: { url: string };
     webhook?: { url: string };
   };

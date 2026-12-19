@@ -58,6 +58,7 @@ export type Session = {
 export type Message = { thought?: string; from: string; text: string };
 type Target = { scope: Scope; agent: string };
 export type Action =
+  | McpAction
   | ConnectionAction
   | ProviderAction
   | { op: "accounts" }
@@ -99,25 +100,27 @@ export type Reply = {
   output: string;
   error: string;
 };
-export type Result<T extends Action> = T extends { op: "listConnections" }
-  ? ConnectionList
-  : T extends { op: "accounts" }
-    ? Choice
-    : T extends { op: "connections" }
-      ? TriggerConnection[]
-      : T extends { op: "sessions" }
-        ? Session[]
-        : T extends { op: "history" }
-          ? Message[]
-          : T extends { op: "chat" }
-            ? Reply
-            : T extends { op: "load" }
-              ? Workspace
-              : T extends { op: "agents" }
-                ? Agent[]
-                : T extends { op: "providers" }
-                  ? Provider[]
-                  : void;
+export type Result<T extends Action> = T extends { op: "listMcps" }
+  ? McpList
+  : T extends { op: "listConnections" }
+    ? ConnectionList
+    : T extends { op: "accounts" }
+      ? Choice
+      : T extends { op: "connections" }
+        ? TriggerConnection[]
+        : T extends { op: "sessions" }
+          ? Session[]
+          : T extends { op: "history" }
+            ? Message[]
+            : T extends { op: "chat" }
+              ? Reply
+              : T extends { op: "load" }
+                ? Workspace
+                : T extends { op: "agents" }
+                  ? Agent[]
+                  : T extends { op: "providers" }
+                    ? Provider[]
+                    : void;
 export type ChatEvent =
   { thought: string } | { delta: string } | { activity: string };
 export interface API {
@@ -181,4 +184,25 @@ export type ConnectionAction = { scope: TenantScope } & (
       op: "installConnection" | "deleteConnection";
       connection: ManagedConnection;
     }
+);
+
+export type McpSpec = {
+  connection: string;
+  tools: string[];
+  resources: string[];
+};
+export type ManagedMcp = ResourceRef &
+  McpSpec & {
+    status: string;
+    callers?: { agents: boolean; people: boolean };
+  };
+export type McpList = {
+  items: ManagedMcp[];
+  connections: { name: string; tools: string[] }[];
+};
+export type McpAction = { scope: Scope } & (
+  | { op: "listMcps" }
+  | { op: "createMcp"; name: string; spec: McpSpec }
+  | { op: "updateMcp"; server: ResourceRef; spec: McpSpec }
+  | { op: "deleteMcp"; server: ResourceRef }
 );

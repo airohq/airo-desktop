@@ -264,7 +264,60 @@ exports.start = async function (file, kubeconfig, t) {
       }
       if (resource === "configmaps" && key === "kagent")
         return send({ data: { url: origin } });
-      if (resource === "mcps") return list([{ metadata: metadata("github") }]);
+      if (resource === "mcps") {
+        const base =
+          "/apis/mcp.airohq.dev/v1alpha1/namespaces/acme-development/mcps";
+        if (req.method === "POST") {
+          assert.equal(url.pathname, base);
+          assert.equal(body.kind, "MCP");
+          assert.deepEqual(body.metadata, {
+            name: "issues",
+            namespace: "acme-development",
+          });
+          assert.deepEqual(body.spec, {
+            connection: "acme-ci",
+            tools: ["list", "read"],
+            resources: ["team/repo"],
+          });
+          state.mcp = {
+            ...body,
+            metadata: { ...metadata("issues"), generation: 1 },
+          };
+          save();
+          return send(state.mcp);
+        }
+        if (key) {
+          assert.equal(url.pathname, base + "/issues");
+          if (req.method === "PATCH") {
+            assert.equal(body.metadata.resourceVersion, "1");
+            assert.deepEqual(body.spec, {
+              connection: "acme-ci",
+              tools: ["read"],
+              resources: ["team/repo"],
+            });
+            state.mcp.spec = body.spec;
+            state.mcp.metadata.generation++;
+            save();
+          }
+          if (req.method === "DELETE") {
+            assert.deepEqual(body.preconditions, {
+              uid: key,
+              resourceVersion: "1",
+            });
+            delete state.mcp;
+            save();
+            return send({});
+          }
+          return send(state.mcp);
+        }
+        return list([
+          ...(state.mcp ? [state.mcp] : []),
+          {
+            metadata: { ...metadata("github"), generation: 1 },
+            spec: { connection: "acme-ci" },
+          },
+        ]);
+      }
       if (resource === "modelconfigs")
         return key
           ? send(models.find((m) => m.metadata.name === key))

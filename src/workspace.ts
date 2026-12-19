@@ -1,3 +1,4 @@
+import { manageMcps } from "./mcp-resources";
 import { manageConnections } from "./connection-resources";
 import { manageProviders } from "./provider-resources";
 import { name, configuration, Cluster } from "./kube";
@@ -348,6 +349,15 @@ export async function execute(
   }
   const k = cfg.connect(a.scope, signal);
   const { project, tenant } = a.scope;
+  switch (a.op) {
+    case "listMcps":
+    case "createMcp":
+    case "updateMcp":
+    case "deleteMcp":
+      if (!project || !(await projects(k, tenant)).includes(project))
+        throw Error("Select a project in this tenant.");
+      return manageMcps(k, paths(project).mcps, a);
+  }
   if (a.op === "project") {
     await k.json(namespaces, "POST", {
       apiVersion: "v1",

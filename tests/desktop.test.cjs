@@ -116,37 +116,58 @@ test(
     assert.equal(await p.locator(".accounts").count(), 0);
     await click("Account and tenant");
     await click("Tenant settings…");
-    const providers = p.getByRole("dialog", { name: "Tenant settings" });
-    await providers.getByText("No model providers yet").waitFor();
+    const settingsDialog = p.getByRole("dialog", { name: "Tenant settings" });
+    await settingsDialog.getByText("No model providers yet").waitFor();
     await click("Add provider");
-    await providers.getByLabel("Provider name").fill("demo");
-    await providers
+    await settingsDialog.getByLabel("Provider name").fill("demo");
+    await settingsDialog
       .getByLabel("Provider type")
       .selectOption("OpenAICompatible");
-    await providers.getByLabel("HTTPS base URL").fill("https://example.com/v1");
+    await settingsDialog
+      .getByLabel("HTTPS base URL")
+      .fill("https://example.com/v1");
     await click("Create provider");
     await click("Set API key");
-    await providers.getByLabel("API key").fill("fixture-key");
+    await settingsDialog.getByLabel("API key").fill("fixture-key");
     await click("Save key");
-    await providers.getByText(/Ready · 2 models/).waitFor();
+    await settingsDialog.getByText(/Ready · 2 models/).waitFor();
     await click("Rotate key");
-    assert.equal(await providers.getByLabel("API key").inputValue(), "");
+    assert.equal(await settingsDialog.getByLabel("API key").inputValue(), "");
     await click("Cancel");
     await click("Delete acme-demo");
     await click("Delete provider");
-    await providers.getByText("No model providers yet").waitFor();
+    await settingsDialog.getByText("No model providers yet").waitFor();
     await click("Connections");
     await click("Add connection");
-    await providers.getByLabel("Connection name").fill("support");
-    await providers.getByLabel("Slack workspace ID").fill("T123");
+    await settingsDialog.getByLabel("Connection name").fill("support");
+    await settingsDialog.getByLabel("Slack workspace ID").fill("T123");
     await click("Create connection");
-    await providers.getByText("install.example.org").waitFor();
+    await settingsDialog.getByText("install.example.org").waitFor();
     await click("Delete acme-support");
     await p.keyboard.press("Escape");
     await click("Delete acme-support");
     await click("Delete connection");
-    await providers.getByText("acme-slack", { exact: true }).waitFor();
+    await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
     assert.equal(await button("Delete acme-support").count(), 0);
+    await click("MCP servers");
+    await settingsDialog.getByText(/Project · acme-development/).waitFor();
+    await click("Add MCP server");
+    await settingsDialog.getByLabel("Server name").fill("issues");
+    await settingsDialog
+      .getByRole("combobox", { name: "Connection" })
+      .selectOption("acme-ci");
+    await settingsDialog.getByLabel("Allowed tools").fill("list, read, list");
+    await settingsDialog.getByLabel("Allowed resources").fill("team/repo");
+    await click("Create MCP server");
+    await settingsDialog.getByText("Tools · list, read").waitFor();
+    await click("Edit");
+    await settingsDialog.getByLabel("Allowed tools").fill("read");
+    await click("Save changes");
+    await settingsDialog.getByText("Tools · read", { exact: true }).waitFor();
+    await click("Delete issues");
+    await click("Delete MCP server");
+    await settingsDialog.getByText("github", { exact: true }).waitFor();
+    assert.equal(await button("Delete issues").count(), 0);
     await click("Close tenant settings");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.

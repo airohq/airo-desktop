@@ -763,6 +763,9 @@ function WorkspaceView({
             )}
           </div>
           <ProfileMenu
+            onServers={(servers) =>
+              setW((prev) => prev && { ...prev, servers })
+            }
             blocked={!!busy || !!form}
             discard={discard}
             key={scope.account}
