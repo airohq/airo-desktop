@@ -285,15 +285,29 @@ test(
         (await button("Account and tenant").boundingBox()).y,
     );
     await list.evaluate((el) => {
-      el.append(document.createElement("div"));
-      el.lastElementChild.style.height = "800px";
-      el.scrollTop = 200;
+      el.firstElementChild.style.minHeight = "800px";
+      el.scrollTop = 0;
     });
-    assert.ok(await list.evaluate((el) => el.scrollTop > 0));
+    const checkFades = (top, bottom) =>
+      p.waitForFunction(
+        ([top, bottom]) => {
+          const style = getComputedStyle(document.querySelector("aside .list"));
+          return (
+            style.getPropertyValue("--fade-top") === top &&
+            style.getPropertyValue("--fade-bottom") === bottom
+          );
+        },
+        [top, bottom],
+      );
+    await checkFades("0px", "20px");
+    await list.evaluate((el) => (el.scrollTop = 200));
+    await checkFades("20px", "20px");
     assert.deepEqual(await launchServers.boundingBox(), position);
+    await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await checkFades("20px", "0px");
     await list.evaluate((el) => {
       el.scrollTop = 0;
-      el.lastElementChild.remove();
+      el.firstElementChild.style.minHeight = "";
     });
 
     assert.equal(
@@ -304,6 +318,7 @@ test(
     const resourceName =
       "adlc-github-airohq-airo-cli-dependency-updater-42e34d";
     await p.getByPlaceholder("Search agents").fill(resourceName);
+    await checkFades("0px", "0px");
     assert.equal(await p.locator(".row-label").innerText(), resourceName);
     await p.locator(".row").click();
     await idle();

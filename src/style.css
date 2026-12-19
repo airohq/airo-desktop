@@ -513,6 +513,12 @@ section header button[data-slot] {
 .list {
   position: relative;
   overscroll-behavior: contain;
+  mask-image: linear-gradient(
+    transparent,
+    black var(--fade-top),
+    black calc(100% - var(--fade-bottom)),
+    transparent
+  );
 }
 .pull {
   position: absolute;

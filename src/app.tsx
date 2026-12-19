@@ -183,6 +183,24 @@ function Accounts({ enter }: { enter: (w: Workspace) => void }) {
   );
 }
 
+function observeListFades(list: HTMLDivElement) {
+  function updateFades() {
+    const remaining = list.scrollHeight - list.clientHeight - list.scrollTop;
+    const fade = (distance: number) =>
+      Math.max(0, Math.min(20, distance)) + "px";
+    list.style.setProperty("--fade-top", fade(list.scrollTop));
+    list.style.setProperty("--fade-bottom", fade(remaining));
+  }
+  const observer = new ResizeObserver(updateFades);
+  observer.observe(list);
+  observer.observe(list.firstElementChild!);
+  list.addEventListener("scroll", updateFades);
+  return () => {
+    observer.disconnect();
+    list.removeEventListener("scroll", updateFades);
+  };
+}
+
 function WorkspaceView({
   initial,
   leave,
@@ -728,42 +746,48 @@ function WorkspaceView({
               )}
             </label>
           )}
-          <div className="list" onWheel={pullToRefresh}>
-            {pull > 0 && (
-              <div className="pull" style={{ opacity: pull }}>
-                Pull to refresh
-              </div>
-            )}
-            {filtered.map((a) => (
-              <button
-                key={a.name}
-                title={a.name}
-                className="row"
-                aria-pressed={agent === a.name}
-                onClick={() => choose(a.name)}
-              >
-                <span className="portrait">
-                  <Avatar
-                    mood={
-                      !a.ready ? "sleepy" : agent === a.name ? "active" : "calm"
-                    }
-                  />
-                  <i
-                    title={a.ready ? "Ready" : "Not ready"}
-                    className={a.ready ? "ready" : ""}
-                  />
-                </span>
-                <span className="row-label">
-                  <strong>{a.name}</strong>
-                  {a.model && <small>{a.model}</small>}
-                </span>
-              </button>
-            ))}
-            {!filtered.length && !busy && (
-              <p className="hint p-4">
-                {query ? "No matches" : "No agents to show"}
-              </p>
-            )}
+          <div ref={observeListFades} className="list" onWheel={pullToRefresh}>
+            <div className="flow-root">
+              {pull > 0 && (
+                <div className="pull" style={{ opacity: pull }}>
+                  Pull to refresh
+                </div>
+              )}
+              {filtered.map((a) => (
+                <button
+                  key={a.name}
+                  title={a.name}
+                  className="row"
+                  aria-pressed={agent === a.name}
+                  onClick={() => choose(a.name)}
+                >
+                  <span className="portrait">
+                    <Avatar
+                      mood={
+                        !a.ready
+                          ? "sleepy"
+                          : agent === a.name
+                            ? "active"
+                            : "calm"
+                      }
+                    />
+                    <i
+                      title={a.ready ? "Ready" : "Not ready"}
+                      className={a.ready ? "ready" : ""}
+                    />
+                  </span>
+                  <span className="row-label">
+                    <strong>{a.name}</strong>
+                    {a.model && <small>{a.model}</small>}
+                  </span>
+                </button>
+              ))}
+              {!filtered.length && !busy && (
+                <p className="hint p-4">
+                  {query ? "No matches" : "No agents to show"}
+                </p>
+              )}
+            </div>
           </div>
           <Button
             className="mx-3 mb-2 justify-start"
