@@ -1,3 +1,4 @@
+import { manageConnections } from "./connection-resources";
 import { manageProviders } from "./provider-resources";
 import { name, configuration, Cluster } from "./kube";
 import { chat } from "./chat";
@@ -328,6 +329,14 @@ export async function execute(
     return w;
   }
   switch (a.op) {
+    case "listConnections":
+    case "createConnection":
+    case "installConnection":
+    case "deleteConnection":
+      return manageConnections(
+        cfg.connect({ ...a.scope, project: cfg.project }, signal),
+        a,
+      );
     case "providers":
     case "createProvider":
     case "setupProvider":

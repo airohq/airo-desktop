@@ -101,3 +101,7 @@ Before announcing the first release, install a signed build on each platform, op
 Set the Actions repository variable `MANUAL_MAC_DEV=true` to publish ad-hoc signed universal DMGs with manual installation for Dev builds. Set `WINDOWS_TEST_ONLY_DEV=true` to keep Windows Dev builds as temporary test artifacts. Remove each variable when signing is configured for that platform. Stable releases always require all platforms.
 
 With two Linux Dev releases published, run **Actions → Linux update smoke test** from main. A disposable Ubuntu 22.04 runner starts the previous build with a fixture credential plugin, selects Development, dismisses and reopens the offer, downloads the update and clicks Restart. It verifies the installed AppImage against the release checksum and checks that the new app requests credentials on startup.
+
+### Tenant connections
+
+Open **Account and tenant** → **Tenant settings…** → **Connections**. Choose **Add connection**, select a connector and give the connection a name. For Slack you can restrict installation to a workspace ID. Refresh to see the install action, complete installation in your browser and refresh again to check the account. Deleting a connection affects every project that uses it.

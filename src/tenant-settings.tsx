@@ -1,10 +1,14 @@
+import { Connections } from "./connections";
 import { useEffect, useRef, useState } from "react";
-import { Blocks, Building2, X } from "lucide-react";
+import { Blocks, Building2, Cable, X } from "lucide-react";
 import type { TenantScope } from "./api";
 import { Button } from "./ui/button";
 import { Providers } from "./providers";
 
-const pages = [{ title: "Model providers", icon: Blocks, view: Providers }];
+const pages = [
+  { title: "Model providers", icon: Blocks, view: Providers },
+  { title: "Connections", icon: Cable, view: Connections },
+];
 
 export type SettingsPage = {
   scope: TenantScope;

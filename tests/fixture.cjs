@@ -273,21 +273,55 @@ exports.start = async function (file, kubeconfig, t) {
         const harness = { metadata: metadata("default"), spec: {} };
         return key ? send(harness) : list([harness]);
       }
-      if (resource === "connections")
-        return list(
-          ["slack", "ci"].map((name) => ({
-            metadata: metadata("acme-" + name),
+      if (resource === "connections") {
+        if (req.method === "POST") {
+          assert.deepEqual(body.metadata, { name: "acme-support", labels });
+          assert.deepEqual(body.spec, {
+            connectorRef: { name: "slack" },
+            slack: { teamID: "T123" },
+          });
+          state.connection = {
+            ...body,
+            metadata: {
+              ...metadata(body.metadata.name),
+              generation: 1,
+              labels,
+            },
+            status: { install: { url: "https://install.example.org/start" } },
+          };
+          save();
+          return send(state.connection);
+        }
+        if (key) {
+          assert.equal(key, state.connection.metadata.name);
+          if (req.method === "DELETE") {
+            assert.deepEqual(body.preconditions, {
+              uid: key,
+              resourceVersion: "1",
+            });
+            delete state.connection;
+            save();
+            return send({});
+          }
+          return send(state.connection);
+        }
+        return list([
+          ...(state.connection ? [state.connection] : []),
+          ...["slack", "ci"].map((name) => ({
+            metadata: { ...metadata("acme-" + name), labels, generation: 1 },
             spec: { connectorRef: { name } },
             status:
               name === "slack"
                 ? { reply: { modes: ["channel", "thread"], default: "thread" } }
                 : {},
           })),
-        );
+        ]);
+      }
       if (resource === "connectors")
         return list([
           {
             metadata: metadata("slack"),
+            spec: { type: "slack" },
             status: {
               presets: [
                 {

@@ -135,6 +135,18 @@ test(
     await click("Delete acme-demo");
     await click("Delete provider");
     await providers.getByText("No model providers yet").waitFor();
+    await click("Connections");
+    await click("Add connection");
+    await providers.getByLabel("Connection name").fill("support");
+    await providers.getByLabel("Slack workspace ID").fill("T123");
+    await click("Create connection");
+    await providers.getByText("install.example.org").waitFor();
+    await click("Delete acme-support");
+    await p.keyboard.press("Escape");
+    await click("Delete acme-support");
+    await click("Delete connection");
+    await providers.getByText("acme-slack", { exact: true }).waitFor();
+    assert.equal(await button("Delete acme-support").count(), 0);
     await click("Close tenant settings");
     await checkSelection();
     // Without a current account, even a populated account list needs an explicit choice.
