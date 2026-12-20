@@ -592,11 +592,16 @@ function WorkspaceView({
     );
   }
   function send() {
-    if (!draft.trim()) return;
+    if (busy || !draft.trim()) return;
+    writer.current?.focus();
     void run("chat", async () => {
       followReply.current = true;
       setStream({ text: "", activity: "Thinking…", thought: "" });
       const text = draft;
+      function restoreDraft() {
+        show(messages);
+        compose((current) => (current ? text + "\n" + current : text));
+      }
       show([...messages, { from: "you", text }]);
       compose("");
       const unsubscribe = window.airo.onChat((event) => {
@@ -612,8 +617,7 @@ function WorkspaceView({
       try {
         reply = await request({ op: "chat", ...target, text, id });
       } catch (e) {
-        show(messages);
-        compose(text);
+        restoreDraft();
         throw e;
       } finally {
         unsubscribe();
@@ -634,8 +638,7 @@ function WorkspaceView({
             ]),
           );
         else {
-          show(messages);
-          compose(text);
+          restoreDraft();
         }
         warn(reply.error);
       } else {
@@ -1138,7 +1141,6 @@ function WorkspaceView({
                   </div>
                 )}
                 <textarea
-                  disabled={replying}
                   ref={writer}
                   placeholder={"Message " + agent}
                   value={draft}
