@@ -622,6 +622,8 @@ exports.start = async function (file, kubeconfig, t) {
         if (req.method === "POST") {
           (state.harnesses ??= {})[body.metadata.name] =
             body.spec.harnessRef.name;
+          assert.ok(!Object.hasOwn(state.agents, body.metadata.name));
+          state.createdAgent = body;
           state.agents[body.metadata.name] = body.spec.template.inline;
           save();
           return send(body);
@@ -636,6 +638,8 @@ exports.start = async function (file, kubeconfig, t) {
           return send(body);
         }
         const agents = Object.entries(state.agents).map(([name, inline]) => ({
+          apiVersion: "api.kagent.dev/v1alpha3",
+          kind: "Agent",
           metadata: metadata(name),
           spec: {
             template: { inline },

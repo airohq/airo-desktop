@@ -1,4 +1,5 @@
-import { app, Menu, MenuItem, BrowserWindow, ipcMain } from "electron";
+import { app, dialog, Menu, MenuItem, BrowserWindow, ipcMain } from "electron";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execute, watchResources } from "./workspace";
@@ -150,10 +151,24 @@ function openWindow(initial?: SettingsTarget) {
     active = new AbortController();
     try {
       const { signal } = active;
-      return await execute(action, signal, (event) => {
+      const result = await execute(action, signal, (event) => {
         if (!signal.aborted && !e.sender.isDestroyed())
           e.sender.send("chat", event);
       });
+      if (action.op !== "exportAgent") return result;
+      if (!result || !("metadata" in result))
+        throw Error("Missing agent manifest");
+      const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        title: "Export agent",
+        message:
+          "The full agent spec may contain sensitive instructions or values. Review the file before sharing.",
+        defaultPath: result.metadata.name + ".agent.json",
+        filters: [{ name: "Agent manifest", extensions: ["json"] }],
+      });
+      if (!canceled && !signal.aborted)
+        await writeFile(filePath, JSON.stringify(result, null, 2) + "\n", {
+          mode: 0o600,
+        });
     } catch (error) {
       throw Error(
         active.signal.aborted

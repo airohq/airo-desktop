@@ -3,6 +3,12 @@ import { DialogHeader, FormActions } from "./ui/dialog";
 import { McpPage } from "./mcps";
 import { MarkdownText } from "./markdown-text";
 import { HarnessFields } from "./harness-fields";
+import {
+  dependencies,
+  agentManifest,
+  validAgentName,
+  type AgentManifest,
+} from "./manifest";
 import { Updates } from "./updates";
 import { usePanelOpen } from "./use-panel-open";
 import { TriggerFields } from "./trigger-fields";
@@ -21,6 +27,7 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
   Eye,
+  Upload,
   ChevronRight,
   MessageCircle,
   Sparkles,
@@ -202,6 +209,53 @@ function observeListFades(list: HTMLDivElement) {
   };
 }
 
+function ImportPreview({
+  manifest,
+  available,
+}: {
+  manifest: AgentManifest;
+  available: string[];
+}) {
+  const { servers, ...refs } = dependencies(manifest);
+  const missing = servers.filter((name) => !available.includes(name));
+  return (
+    <div className="grid gap-3 text-[13px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {Object.entries(refs).map(
+          ([label, value]) =>
+            value && (
+              <React.Fragment key={label}>
+                <dt className="hint">{label}</dt>
+                <dd className="break-all">{value}</dd>
+              </React.Fragment>
+            ),
+        )}
+      </dl>
+      {missing.length > 0 && (
+        <p className="break-all font-medium">
+          MCP servers not listed in this project — {missing.join(", ")}
+        </p>
+      )}
+      <details>
+        <summary className="cursor-pointer font-medium">
+          Review full configuration
+        </summary>
+        <textarea
+          readOnly
+          aria-label="Agent configuration"
+          className="mt-2 font-mono text-xs"
+          value={JSON.stringify(manifest.spec, null, 2)}
+        />
+      </details>
+      <p className="hint">
+        Only import trusted files. Tools may access project data. Referenced
+        resources must exist here. Triggers and conversations stay in the source
+        project.
+      </p>
+    </div>
+  );
+}
+
 function WorkspaceView({
   initial,
   leave,
@@ -273,7 +327,34 @@ function WorkspaceView({
     setHistoryOpen(false);
     historyButton.current?.focus();
   }
-  const [form, setForm] = useState<"agent" | "project" | ItemKind>();
+  const [form, setForm] = useState<"agent" | "project" | "import" | ItemKind>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [manifest, setManifest] = useState<AgentManifest>();
+  const [importName, setImportName] = useState("");
+  const importError = !validAgentName(importName)
+    ? "Enter a valid Kubernetes resource name."
+    : w.agents.some((a) => a.name === importName)
+      ? "This name is taken. Choose a new name to keep both agents."
+      : "";
+
+  function reviewAgent(file: File) {
+    if (!discard()) return;
+    void run("Reading agent", async () => {
+      if (file.size > 4 * 1024 * 1024)
+        throw Error("Choose a JSON file smaller than 4 MB.");
+      const text = await file.text();
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw Error("Invalid JSON. Choose an exported agent file.");
+      }
+      const parsed = agentManifest(value);
+      setManifest(parsed);
+      setImportName(parsed.metadata.name);
+      setForm("import");
+    });
+  }
   const [connections, setConnections] = useState<TriggerConnection[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [finding, find] = useState(false);
@@ -640,7 +721,8 @@ function WorkspaceView({
       });
       return;
     }
-    void run("Creating " + form, async () => {
+    const label = form === "import" ? "Importing agent" : "Creating " + form;
+    void run(label, async () => {
       if (form === "trigger") {
         await request({
           op: "createTrigger",
@@ -657,7 +739,14 @@ function WorkspaceView({
         return;
       }
       if (form === "project") await request({ op: "project", scope, name });
-      else
+      else if (form === "import") {
+        if (!manifest || importError) return;
+        await request({
+          op: "importAgent",
+          scope,
+          manifest: { ...manifest, metadata: { name } },
+        });
+      } else
         await request({
           op: "create",
           scope,
@@ -674,10 +763,11 @@ function WorkspaceView({
     });
   }
   const addition =
-    form && form !== "agent" && form !== "project"
+    form && form !== "import" && form !== "agent" && form !== "project"
       ? additions[form]
       : undefined;
-  const formTitle = addition?.label ?? "New " + form;
+  const formTitle =
+    form === "import" ? "Import agent" : (addition?.label ?? "New " + form);
   function cancelForm() {
     dialog.current?.close();
     setForm(undefined);
@@ -766,6 +856,27 @@ function WorkspaceView({
               }}
             >
               <Search />
+            </Button>
+            <input
+              hidden
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) reviewAgent(file);
+              }}
+            />
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label="Import agent"
+              title="Import agent from JSON"
+              disabled={!scope.project}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Upload />
             </Button>
             {newAgent}
           </header>
@@ -887,6 +998,11 @@ function WorkspaceView({
             {managing && (
               <AgentSettings
                 openMcp={openMcp}
+                exportAgent={() =>
+                  run("Exporting agent", async () => {
+                    await request({ op: "exportAgent", ...target });
+                  })
+                }
                 agent={selected}
                 bot={bot}
                 harnesses={w.harnesses}
@@ -1168,7 +1284,26 @@ function WorkspaceView({
             />
             <form onSubmit={create}>
               <fieldset disabled={!!busy}>
-                {form === "skill" ? (
+                {form === "import" && manifest ? (
+                  <>
+                    <label>
+                      Name
+                      <input
+                        autoFocus
+                        name="name"
+                        required
+                        value={importName}
+                        onChange={(e) => setImportName(e.target.value)}
+                      />
+                    </label>
+                    {importError && (
+                      <p className="hint" role="alert">
+                        {importError}
+                      </p>
+                    )}
+                    <ImportPreview manifest={manifest} available={w.servers} />
+                  </>
+                ) : form === "skill" ? (
                   <label>
                     Skill source
                     <input
@@ -1227,9 +1362,16 @@ function WorkspaceView({
                   </>
                 )}
                 <FormActions
-                  action={form === "skill" || form === "mcp" ? "Add" : "Create"}
+                  action={
+                    form === "import"
+                      ? "Import"
+                      : form === "skill" || form === "mcp"
+                        ? "Add"
+                        : "Create"
+                  }
                   cancel={cancelForm}
                   disabled={
+                    (form === "import" && !!importError) ||
                     (form === "mcp" && !availableServers.length) ||
                     (form === "agent" && !w.harnesses?.length)
                   }

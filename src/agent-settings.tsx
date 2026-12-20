@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ArrowLeft,
+  Download,
   Check,
   Cpu,
   LoaderCircle,
@@ -296,6 +297,7 @@ type EditorProps = Identity &
     edit: (value: string) => void;
     save: () => void;
     cancel: () => void;
+    exportAgent: () => void;
   };
 export function AgentSettings({
   agent,
@@ -315,6 +317,7 @@ export function AgentSettings({
   failed,
   openMcp,
   cancel,
+  exportAgent,
 }: EditorProps) {
   const controls = { add, remove, pending };
   const [index, select] = useState(0);
@@ -368,6 +371,22 @@ export function AgentSettings({
             onClick={back}
           >
             <ArrowLeft /> Back to chat
+          </Button>
+        )}
+        {!expanded && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            disabled={dirty || !!pending}
+            onClick={exportAgent}
+            title={
+              dirty
+                ? "Save instructions before exporting"
+                : "Export the full agent spec, including any sensitive values"
+            }
+          >
+            <Download /> Export agent
           </Button>
         )}
         {(agent.prompt !== null || pending || failed) && (

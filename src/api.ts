@@ -75,6 +75,12 @@ export type Action =
   | ConnectionAction
   | ProviderAction
   | { op: "accounts" }
+  | (Target & { op: "exportAgent" })
+  | {
+      op: "importAgent";
+      scope: Scope;
+      manifest: import("./manifest").AgentManifest;
+    }
   | { op: "load"; account?: string }
   | { op: "connections"; scope: Scope }
   | { op: "servers"; scope: Scope }

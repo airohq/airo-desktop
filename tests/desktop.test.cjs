@@ -1275,6 +1275,52 @@ test(
     await p.locator(".settings").waitFor();
     assert.equal(await p.locator("#sessions").count(), 0);
 
+    await click("Agent settings");
+    const exported = path.join(dir, "assistant.agent.json");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, exported);
+    await click("Export agent");
+    await idle();
+    const manifest = JSON.parse(fs.readFileSync(exported, "utf8"));
+    assert.deepEqual(manifest.metadata, { name: "assistant" });
+    assert.equal(manifest.status, undefined);
+    assert.equal(manifest.spec.harnessRef.name, "claude");
+    assert.equal(manifest.spec.template.inline.modelConfig.name, "sonnet-5.5");
+    await click("Back to chat");
+    const input = p.locator('input[type="file"][accept*="json"]');
+    await input.setInputFiles({
+      name: "broken.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{"),
+    });
+    await p.getByText(/Invalid JSON/).waitFor();
+    await click("Dismiss");
+    const withTools = structuredClone(manifest);
+    withTools.spec.template.inline.tools = [
+      { mcp: { server: { name: "private-server" } } },
+    ];
+    await input.setInputFiles({
+      name: "tools.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(withTools)),
+    });
+    await p.getByText(/MCP servers not listed.*private-server/).waitFor();
+    await click("Cancel");
+    const chooser = p.waitForEvent("filechooser");
+    await click("Import agent");
+    await (await chooser).setFiles(exported);
+    await p.getByText("This name is taken.", { exact: false }).waitFor();
+    assert.ok(await button("Import").isDisabled());
+    await p.locator("dialog input").fill("assistant-copy");
+    await click("Import");
+    await idle();
+    await p.locator('.row[title="assistant-copy"]').waitFor();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).createdAgent, {
+      ...manifest,
+      metadata: { name: "assistant-copy" },
+    });
+
     // Send synthetic updater events through the real sandboxed preload.
     const sendUpdate = (status) =>
       app.evaluate(({ BrowserWindow }, status) => {
