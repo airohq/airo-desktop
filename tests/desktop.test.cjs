@@ -1129,8 +1129,10 @@ test(
     ]);
     for (const text of ["first", "**second**"]) {
       const input = p.getByPlaceholder("Message demo");
-      await input.fill(text);
-      if (text === "**second**") {
+      if (text === "first") {
+        await input.fill(text);
+      } else {
+        assert.equal(await input.inputValue(), text);
         await click("Preview Markdown");
         const preview = p.getByRole("region", { name: "Markdown preview" });
         assert.equal(await preview.locator("strong").innerText(), "second");
@@ -1154,7 +1156,8 @@ test(
         );
         await input.fill(text);
       }
-      await click("Send");
+      if (text === "first") await click("Send");
+      else await p.keyboard.press("Enter");
       if (text === "first") {
         const status = p.locator(".transcript").getByRole("status");
         await status.filter({ hasText: "Thinking…" }).waitFor();
@@ -1163,6 +1166,9 @@ test(
           0,
         );
         await button("Stop response").waitFor();
+        assert.equal(await input.evaluate((el) => el.matches(":focus")), true);
+        await p.keyboard.type("**second**");
+        await p.keyboard.press("Enter");
         await p.locator(".thought summary").waitFor();
         assert.equal(
           await p.locator(".thought .markdown").textContent(),
@@ -1176,6 +1182,7 @@ test(
         assert.equal(await status.innerText(), "Writing…");
       }
       await idle();
+      assert.equal(await input.evaluate((el) => el.matches(":focus")), true);
       assert.equal(await p.locator(".transcript [role=status]").count(), 0);
       const answer = p.locator("article").last();
       assert.equal(
