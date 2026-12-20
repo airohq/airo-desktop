@@ -153,6 +153,12 @@ export type WatchAction = Extract<
 >;
 export type SettingsTarget = { scope: TenantScope; connection?: string };
 export interface API {
+  onImport(
+    listener: (
+      manifest: import("./manifest").AgentManifest | null,
+      error?: string,
+    ) => void,
+  ): () => void;
   settingsTarget(): Promise<SettingsTarget | undefined>;
   settings(target?: SettingsTarget): void;
   onOpenConnection(listener: (name: string) => void): () => void;

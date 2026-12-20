@@ -5,7 +5,7 @@ import { MarkdownText } from "./markdown-text";
 import { HarnessFields } from "./harness-fields";
 import {
   dependencies,
-  agentManifest,
+  manifestYaml,
   validAgentName,
   type AgentManifest,
 } from "./manifest";
@@ -27,7 +27,6 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
   Eye,
-  Upload,
   ChevronRight,
   MessageCircle,
   Sparkles,
@@ -244,7 +243,7 @@ function ImportPreview({
           readOnly
           aria-label="Agent configuration"
           className="mt-2 font-mono text-xs"
-          value={JSON.stringify(manifest.spec, null, 2)}
+          value={manifestYaml(manifest.spec)}
         />
       </details>
       <p className="hint">
@@ -328,7 +327,6 @@ function WorkspaceView({
     historyButton.current?.focus();
   }
   const [form, setForm] = useState<"agent" | "project" | "import" | ItemKind>();
-  const fileInput = useRef<HTMLInputElement>(null);
   const [manifest, setManifest] = useState<AgentManifest>();
   const [importName, setImportName] = useState("");
   const importError = !validAgentName(importName)
@@ -337,24 +335,6 @@ function WorkspaceView({
       ? "This name is taken. Choose a new name to keep both agents."
       : "";
 
-  function reviewAgent(file: File) {
-    if (!discard()) return;
-    void run("Reading agent", async () => {
-      if (file.size > 4 * 1024 * 1024)
-        throw Error("Choose a JSON file smaller than 4 MB.");
-      const text = await file.text();
-      let value: unknown;
-      try {
-        value = JSON.parse(text);
-      } catch {
-        throw Error("Invalid JSON. Choose an exported agent file.");
-      }
-      const parsed = agentManifest(value);
-      setManifest(parsed);
-      setImportName(parsed.metadata.name);
-      setForm("import");
-    });
-  }
   const [connections, setConnections] = useState<TriggerConnection[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [finding, find] = useState(false);
@@ -399,6 +379,21 @@ function WorkspaceView({
       confirm("Discard unsaved edits and drafts?")
     );
   }
+  const reviewAgent = React.useEffectEvent(
+    (parsed: AgentManifest | null, error?: string) => {
+      if (document.querySelector("dialog[open]")) return;
+      if (!parsed) return warn(error || "Unable to read agent.");
+      if (!discard()) return;
+      warn("");
+      setManifest(parsed);
+      setImportName(parsed.metadata.name);
+      setForm("import");
+    },
+  );
+  useEffect(() => {
+    if (scope.project && !busy && !form)
+      return window.airo.onImport(reviewAgent);
+  }, [scope.project, busy, form]);
   function cancelTurn(sessionId: string, taskId: string) {
     void run("Stopping turn", async () => {
       await request({ op: "cancelTask", ...target, taskId });
@@ -856,27 +851,6 @@ function WorkspaceView({
               }}
             >
               <Search />
-            </Button>
-            <input
-              hidden
-              ref={fileInput}
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) reviewAgent(file);
-              }}
-            />
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label="Import agent"
-              title="Import agent from JSON"
-              disabled={!scope.project}
-              onClick={() => fileInput.current?.click()}
-            >
-              <Upload />
             </Button>
             {newAgent}
           </header>

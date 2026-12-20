@@ -1,6 +1,10 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { agentManifest } = require("../dist/manifest");
+const {
+  agentManifest,
+  readManifest,
+  manifestYaml,
+} = require("../dist/manifest");
 
 const agent = {
   apiVersion: "api.kagent.dev/v1alpha3",
@@ -49,4 +53,26 @@ test("rejects other resources, lists, invalid names and missing templates", () =
     { ...agent, metadata: { name: "../agent" } },
   ])
     assert.throws(() => agentManifest(value));
+});
+
+test("YAML preserves multiline instructions and ambiguous strings", () => {
+  const source = structuredClone(agent);
+  source.metadata.name = "yes";
+  source.spec.template.inline.systemPrompt =
+    "## Role\nReview: changes\n---\n# Keep this line\n";
+  const yaml = manifestYaml(source);
+  assert.match(yaml, /systemPrompt: \|/);
+  assert.match(yaml, /name: "yes"/);
+  assert.deepEqual(readManifest(yaml, "agent.yml"), source);
+  assert.deepEqual(readManifest(JSON.stringify(source), "agent.json"), source);
+});
+
+test("rejects malformed or multiple YAML documents and aliases", () => {
+  const yaml = manifestYaml(agent);
+  for (const input of [
+    yaml + "---\n" + yaml,
+    yaml + "bad: [",
+    yaml + "extra: &a [*a]\n",
+  ])
+    assert.throws(() => readManifest(input, "agent.yaml"), /Invalid YAML/);
 });

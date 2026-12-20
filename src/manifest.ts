@@ -1,3 +1,5 @@
+import { parseDocument, stringify } from "yaml";
+
 export const apiVersion = "api.kagent.dev/v1alpha3";
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -17,7 +19,7 @@ export function agentManifest(value: unknown) {
     !object(value.spec.template) ||
     !(object(value.spec.template.inline) || object(value.spec.template.ref))
   )
-    throw Error("Choose a single " + apiVersion + " Agent JSON file.");
+    throw Error("Choose a single " + apiVersion + " Agent manifest.");
   const name = value.metadata.name;
   if (!validAgentName(name)) throw Error("Invalid agent name in manifest.");
   return { apiVersion, kind: "Agent", metadata: { name }, spec: value.spec };
@@ -52,4 +54,30 @@ export function dependencies({ spec }: AgentManifest) {
     "MCP servers": servers.join(", "),
     servers,
   };
+}
+
+export function manifestYaml(value: AgentManifest | AgentManifest["spec"]) {
+  // Quote ambiguous strings for Kubernetes clients that still read YAML 1.1.
+  return stringify(value, { compat: "yaml-1.1", lineWidth: 0 });
+}
+
+export function readManifest(text: string, filename: string) {
+  const json = filename.toLowerCase().endsWith(".json");
+  let value: unknown;
+  try {
+    if (json) value = JSON.parse(text);
+    else {
+      const doc = parseDocument(text, { prettyErrors: false });
+      if (doc.errors.length || doc.warnings.length)
+        throw doc.errors[0] ?? doc.warnings[0];
+      value = doc.toJS({ maxAliasCount: 0 });
+    }
+  } catch {
+    throw Error(
+      json
+        ? "Invalid JSON. Choose an exported agent file."
+        : "Invalid YAML. Choose one agent document without aliases or custom tags.",
+    );
+  }
+  return agentManifest(value);
 }

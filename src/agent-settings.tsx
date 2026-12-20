@@ -16,6 +16,8 @@ import {
   Zap,
   X,
 } from "lucide-react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { ActionsMenu } from "./ui/resource-page";
 import { HarnessFields } from "./harness-fields";
 import type { Agent, Trigger, Harness, ModelConfig } from "./api";
 import { InteractiveBot } from "./interactive-bot";
@@ -373,29 +375,28 @@ export function AgentSettings({
             <ArrowLeft /> Back to chat
           </Button>
         )}
-        {!expanded && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto"
-            disabled={dirty || !!pending}
-            onClick={exportAgent}
-            title={
-              dirty
-                ? "Save instructions before exporting"
-                : "Export the full agent spec, including any sensitive values"
-            }
-          >
-            <Download /> Export agent
-          </Button>
-        )}
-        {(agent.prompt !== null || pending || failed) && (
-          <div className="page-actions">
-            {editing && dirty && !pending && (
-              <Button size="sm" variant="ghost" onClick={cancel}>
-                Cancel
-              </Button>
-            )}
+        <div className="page-actions">
+          {!expanded && (
+            <ActionsMenu name={agent.name} disabled={!!pending}>
+              <Menu.Item
+                disabled={dirty}
+                onSelect={exportAgent}
+                title={
+                  dirty
+                    ? "Save changes before exporting"
+                    : "Export the full agent spec, including any sensitive values"
+                }
+              >
+                <Download size={15} /> Export
+              </Menu.Item>
+            </ActionsMenu>
+          )}
+          {editing && dirty && !pending && (
+            <Button size="sm" variant="ghost" onClick={cancel}>
+              Cancel
+            </Button>
+          )}
+          {(agent.prompt !== null || pending || failed) && (
             <div className="save-state" role="status" aria-live="polite">
               {pending ? (
                 <div className="saving">
@@ -427,8 +428,8 @@ export function AgentSettings({
                 </span>
               )}
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       <div className="editor-content" inert={!!pending}>
         <Profile agent={agent} bot={bot} />

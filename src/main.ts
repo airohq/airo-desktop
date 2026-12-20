@@ -1,5 +1,6 @@
+import { manifestYaml, readManifest } from "./manifest";
 import { app, dialog, Menu, MenuItem, BrowserWindow, ipcMain } from "electron";
-import { writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execute, watchResources } from "./workspace";
@@ -67,6 +68,7 @@ function openWindow(initial?: SettingsTarget) {
     if (!backgroundTest) win.once("ready-to-show", () => win.show());
   } else {
     setupUpdates(win);
+    setupImport(win);
     let settings: BrowserWindow | undefined;
     function closeSettings() {
       if (settings && !settings.isDestroyed()) settings.destroy();
@@ -159,14 +161,16 @@ function openWindow(initial?: SettingsTarget) {
       if (!result || !("metadata" in result))
         throw Error("Missing agent manifest");
       const { canceled, filePath } = await dialog.showSaveDialog(win, {
-        title: "Export agent",
+        title: "Export",
         message:
           "The full agent spec may contain sensitive instructions or values. Review the file before sharing.",
-        defaultPath: result.metadata.name + ".agent.json",
-        filters: [{ name: "Agent manifest", extensions: ["json"] }],
+        defaultPath: result.metadata.name + ".agent.yaml",
+        filters: [
+          { name: "Agent manifest (YAML)", extensions: ["yaml", "yml"] },
+        ],
       });
       if (!canceled && !signal.aborted)
-        await writeFile(filePath, JSON.stringify(result, null, 2) + "\n", {
+        await writeFile(filePath, manifestYaml(result), {
           mode: 0o600,
         });
     } catch (error) {
@@ -194,6 +198,58 @@ app.whenReady().then(() => {
   openWindow();
 });
 app.on("window-all-closed", () => app.quit());
+
+function setupImport(win: BrowserWindow) {
+  const menu = Menu.getApplicationMenu()!;
+  const file = menu.items.find(
+    (item) => item.role?.toLowerCase() === "filemenu",
+  )?.submenu;
+  if (!file) return;
+  const item = new MenuItem({
+    id: "import-agent",
+    label: "Import…",
+    enabled: false,
+    async click() {
+      if (!item.enabled) return;
+      try {
+        const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+          title: "Import agent",
+          properties: ["openFile"],
+          filters: [
+            { name: "Agent manifest", extensions: ["yaml", "yml", "json"] },
+          ],
+        });
+        if (canceled || win.isDestroyed()) return;
+        const path = filePaths[0];
+        if ((await stat(path)).size > 4 * 1024 * 1024)
+          throw Error("Choose a YAML or JSON file up to 4 MB.");
+        const manifest = readManifest(await readFile(path, "utf8"), path);
+        if (!win.isDestroyed()) win.webContents.send("importAgent", manifest);
+      } catch (error) {
+        if (!win.isDestroyed())
+          win.webContents.send("importAgent", null, (error as Error).message);
+      }
+    },
+  });
+  file.insert(0, item);
+  file.insert(1, new MenuItem({ type: "separator" }));
+  Menu.setApplicationMenu(menu);
+  let available = false;
+  function refresh() {
+    item.enabled = available && (backgroundTest || win.isFocused());
+  }
+  win.on("focus", refresh);
+  win.on("blur", refresh);
+  win.webContents.on("did-start-loading", () => {
+    available = false;
+    refresh();
+  });
+  win.webContents.ipc.on("importAvailable", (event, enabled) => {
+    if (event.senderFrame !== win.webContents.mainFrame) return;
+    available = enabled === true;
+    refresh();
+  });
+}
 
 function setupUpdates(win: BrowserWindow) {
   if (!updateRepo || (process.platform === "linux" && !process.env.APPIMAGE)) {

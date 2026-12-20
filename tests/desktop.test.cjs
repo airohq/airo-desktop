@@ -1020,6 +1020,14 @@ test(
     await instructionHeading
       .getByRole("button", { name: "Exit full page" })
       .click();
+    await click("Actions for demo");
+    const disabledExport = p.getByRole("menuitem", {
+      name: "Export",
+      exact: true,
+    });
+    assert.ok(await disabledExport.isDisabled());
+    await p.keyboard.press("Escape");
+    await disabledExport.waitFor({ state: "hidden" });
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
     assert.equal(await model.inputValue(), "mini");
     await p.getByRole("tab", { name: "Runtime" }).press("ArrowRight");
@@ -1276,40 +1284,58 @@ test(
     assert.equal(await p.locator("#sessions").count(), 0);
 
     await click("Agent settings");
-    const exported = path.join(dir, "assistant.agent.json");
+    const exported = path.join(dir, "assistant.agent.yaml");
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath });
     }, exported);
-    await click("Export agent");
+    const exportItem = p.getByRole("menuitem", { name: "Export", exact: true });
+    await click("Actions for assistant");
+    await exportItem.waitFor();
+    assert.equal(await p.getByRole("menuitem", { name: "Delete" }).count(), 0);
+    await p.keyboard.press("Escape");
+    await exportItem.waitFor({ state: "hidden" });
+    await click("Actions for assistant");
+    await exportItem.click();
     await idle();
-    const manifest = JSON.parse(fs.readFileSync(exported, "utf8"));
+    const yaml = fs.readFileSync(exported, "utf8");
+    assert.match(yaml, /^kind: Agent$/m);
+    const manifest = require("yaml").parse(yaml);
     assert.deepEqual(manifest.metadata, { name: "assistant" });
     assert.equal(manifest.status, undefined);
     assert.equal(manifest.spec.harnessRef.name, "claude");
     assert.equal(manifest.spec.template.inline.modelConfig.name, "sonnet-5.5");
     await click("Back to chat");
-    const input = p.locator('input[type="file"][accept*="json"]');
-    await input.setInputFiles({
-      name: "broken.json",
-      mimeType: "application/json",
-      buffer: Buffer.from("{"),
-    });
+    const importFile = (filePath) =>
+      app.evaluate(({ dialog, Menu }, path) => {
+        const file = Menu.getApplicationMenu().items.find(
+          (item) => item.role?.toLowerCase() === "filemenu",
+        );
+        const item = file.submenu.items.find(
+          (entry) => entry.label === "Import…",
+        );
+        if (!item.enabled) throw Error("Import is disabled");
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+        item.click();
+      }, filePath);
+    assert.equal(await button("Import agent").count(), 0);
+    const broken = path.join(dir, "broken.json");
+    fs.writeFileSync(broken, "{");
+    await importFile(broken);
     await p.getByText(/Invalid JSON/).waitFor();
     await click("Dismiss");
     const withTools = structuredClone(manifest);
     withTools.spec.template.inline.tools = [
       { mcp: { server: { name: "private-server" } } },
     ];
-    await input.setInputFiles({
-      name: "tools.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(withTools)),
-    });
+    const toolsFile = path.join(dir, "tools.json");
+    fs.writeFileSync(toolsFile, JSON.stringify(withTools));
+    await importFile(toolsFile);
     await p.getByText(/MCP servers not listed.*private-server/).waitFor();
     await click("Cancel");
-    const chooser = p.waitForEvent("filechooser");
-    await click("Import agent");
-    await (await chooser).setFiles(exported);
+    await importFile(exported);
     await p.getByText("This name is taken.", { exact: false }).waitFor();
     assert.ok(await button("Import").isDisabled());
     await p.locator("dialog input").fill("assistant-copy");

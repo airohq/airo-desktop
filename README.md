@@ -59,13 +59,13 @@ In the Sessions list, **Stop turn** asks the agent to cancel the latest unfinish
 
 ## Moving an agent between projects
 
-1. Save any instruction edits. In **Agent settings**, choose **Export agent** to save a Kubernetes Agent manifest as `.agent.json`.
-2. Select the destination project and click **Import agent** (the upload icon beside **+**). Choose the file, review the configuration and change the name if needed.
+1. Save any instruction edits. In **Agent settings**, open the **⋯** menu at the top and choose **Export** to save a Kubernetes Agent manifest as `.agent.yaml`.
+2. Select the destination project and choose **File → Import…**. Choose the file, review the configuration and change the name if needed.
 3. Choose **Import**. Airo creates a new Agent through the Kubernetes API. An existing agent with the same name is never replaced.
 
-The prototype accepts one `api.kagent.dev/v1alpha3` Agent in JSON. It keeps the name and full spec, including instructions, skills and tool references. It drops the source namespace, labels, annotations, ownership and status. Review the file for sensitive values before sharing it. Only import trusted files, since tools can access data in the destination project.
+The prototype accepts one `api.kagent.dev/v1alpha3` Agent in YAML (`.yaml` or `.yml`) or JSON. It keeps the name and full spec, including instructions, skills and tool references. It drops the source namespace, labels, annotations, ownership and status. Review the file for sensitive values before sharing it. Only import trusted files, since tools can access data in the destination project.
 
-Referenced models, harnesses, external templates and MCP servers must be available in the destination. Edit the references in the JSON file if their names differ. Triggers, credentials stored in separate resources and session history are not copied.
+Referenced models, harnesses, external templates and MCP servers must be available in the destination. Edit the references in the manifest if their names differ. Triggers, credentials stored in separate resources and session history are not copied.
 
 ## Interface
 
