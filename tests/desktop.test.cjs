@@ -71,11 +71,12 @@ test(
         },
       });
     let app = await launch();
+    if (process.env.CI) console.log("Electron launched");
     t.after(async () => {
       await app.close();
       fs.rmSync(dir, { recursive: true });
     });
-    let p = await app.firstWindow();
+    let p = await app.firstWindow({ timeout: 12000 });
     if (process.platform === "darwin") {
       assert.equal(await app.evaluate(({ app }) => app.dock.getBadge()), "DEV");
     }
@@ -156,7 +157,7 @@ test(
     );
     assert.equal(await p.locator(".accounts").count(), 0);
     await click("Account and tenant");
-    const pendingWindow = app.waitForEvent("window");
+    const pendingWindow = app.waitForEvent("window", { timeout: 12000 });
     await click("Tenant settings…");
     const settings = await pendingWindow;
     settings.setDefaultTimeout(12000);
@@ -321,6 +322,7 @@ test(
     assert.equal(await settings.getByText("MCP").count(), 0);
     await checkBackground();
     await settings.close();
+    if (process.env.CI) console.log("Tenant settings checks passed");
     const mcpPage = p.getByRole("region", { name: "MCP", exact: true });
     await click("MCP");
     const pageAction = async (name) => {
@@ -489,7 +491,7 @@ test(
       exact: true,
     });
     await connectionLink.locator("svg.lucide-external-link").waitFor();
-    const openingConnection = app.waitForEvent("window");
+    const openingConnection = app.waitForEvent("window", { timeout: 12000 });
     await connectionLink.click();
     const linked = await openingConnection;
     linked.setDefaultTimeout(12000);
@@ -518,6 +520,7 @@ test(
     await linkedButton("Back to Connections").click();
     await linkedButton("acme-slack").waitFor();
     await linked.close();
+    if (process.env.CI) console.log("MCP connection link checks passed");
     await mcpPage
       .getByRole("heading", { name: "github", exact: true })
       .waitFor();
@@ -1255,7 +1258,7 @@ test(
     await checkBackground();
     await app.close();
     app = await launch();
-    p = await app.firstWindow();
+    p = await app.firstWindow({ timeout: 12000 });
     await checkBackground();
     p.setDefaultTimeout(12000);
     await checkSelection();
