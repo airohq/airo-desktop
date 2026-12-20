@@ -59,11 +59,13 @@ test(
       }),
     );
     const fixture = await require("./fixture.cjs").start(file, kubeconfig, t);
+    const background = process.env.AIRO_TEST_VISIBLE !== "1";
     const launch = () =>
       electron.launch({
         args: ["--user-data-dir=" + path.join(dir, "profile"), "."],
         env: {
           ...process.env,
+          AIRO_TEST_BACKGROUND: background ? "1" : "0",
           PATH: dir + path.delimiter + process.env.PATH,
           KUBECONFIG: kubeconfig,
         },
@@ -78,11 +80,47 @@ test(
       assert.equal(await app.evaluate(({ app }) => app.dock.getBadge()), "DEV");
     }
     p.setDefaultTimeout(12000);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(
-        false,
+    // Native confirm() can show a hidden Electron window on macOS. Answer
+    // just the expected prompt in the renderer when running in the background.
+    async function answerConfirmation(page, accept, action) {
+      if (!background) {
+        const dialog = page
+          .waitForEvent("dialog")
+          .then((d) => (accept ? d.accept() : d.dismiss()));
+        await Promise.all([dialog, action()]);
+        return;
+      }
+      await page.evaluate((answer) => {
+        const original = window.confirm;
+        window.confirm = () => {
+          window.confirm = original;
+          return answer;
+        };
+        window.pendingConfirm = () => window.confirm !== original;
+      }, accept);
+      await action();
+      await page.waitForFunction(() => !window.pendingConfirm());
+      await page.evaluate(() => {
+        delete window.pendingConfirm;
+      });
+    }
+    async function checkBackground() {
+      if (!background) return;
+      assert.deepEqual(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()
+            .map((win) => ({
+              title: win.getTitle(),
+              visible: win.isVisible(),
+              focused: win.isFocused(),
+              focusable: process.platform === "darwin" && win.isFocusable(),
+            }))
+            .filter((win) => win.visible || win.focused || win.focusable),
+        ),
+        [],
       );
-    });
+    }
+    await checkBackground();
     p.on("pageerror", (e) => console.error(e));
     const button = (name) =>
       p.getByRole("button", { name, exact: true }).first();
@@ -118,66 +156,171 @@ test(
     );
     assert.equal(await p.locator(".accounts").count(), 0);
     await click("Account and tenant");
+    const pendingWindow = app.waitForEvent("window");
     await click("Tenant settings…");
-    const settingsDialog = p.getByRole("dialog", { name: "Tenant settings" });
-    await settingsDialog
-      .locator(".dialog-header")
-      .getByText("Tenant · acme")
+    const settings = await pendingWindow;
+    settings.setDefaultTimeout(12000);
+    const settingsButton = (name) =>
+      settings.getByRole("button", { name, exact: true });
+    const settingsClick = (name) => settingsButton(name).click();
+    await settings
+      .getByRole("navigation", { name: "Tenant settings" })
+      .getByText("acme", { exact: true })
       .waitFor();
-    await settingsDialog.getByText("No model providers yet").waitFor();
-    assert.equal(await button("Refresh").count(), 0);
-    await click("Add");
-    await settingsDialog.getByLabel("Provider name").fill("demo");
-    await settingsDialog
-      .getByLabel("Provider type")
-      .selectOption("OpenAICompatible");
-    await settingsDialog
-      .getByLabel("HTTPS base URL")
-      .fill("https://example.com/v1");
-    await click("Create");
-    await click("Set API key");
-    await settingsDialog.getByLabel("API key").fill("fixture-key");
-    await click("Save");
-    await settingsDialog.getByText(/Ready · 2 models/).waitFor();
+    await settings.getByText("No model providers yet").waitFor();
+    assert.equal(await settingsButton("Refresh").count(), 0);
+    await settingsClick("Add");
+    await settings.getByLabel("Provider name").fill("demo");
+    await settings.getByLabel("Provider type").selectOption("OpenAICompatible");
+    await settings.getByLabel("HTTPS base URL").fill("https://example.com/v1");
+    await settingsClick("Create");
+    const menuAction = async (name, action) => {
+      await settingsClick("Actions for " + name);
+      await settings
+        .getByRole("menuitem", { name: action, exact: true })
+        .click();
+    };
+    const previewSettings = async (view) => {
+      if (process.env.AIRO_PREVIEW)
+        await settings.screenshot({
+          path: "/tmp/airo-tenant-" + view + ".png",
+          scale: "css",
+        });
+    };
+    await settings.getByLabel("Search model providers").fill("demo");
+    await settingsClick("acme-demo");
+    await settings.keyboard.press("Escape");
+    assert.equal(
+      await settings.getByLabel("Search model providers").inputValue(),
+      "demo",
+    );
+    await settingsClick("acme-demo");
+    await menuAction("acme-demo", "Set API key");
+    await settings.getByLabel("API key").fill("fixture-key");
+    await settingsClick("Save");
+    await settings.locator("dl").getByText("2", { exact: true }).waitFor();
     fixture.update("/apis/models.airohq.dev/v1alpha1/providers", (state) => {
       state.provider.status.modelCount = 3;
     });
-    await settingsDialog.getByText(/Ready · 3 models/).waitFor();
-    await click("Rotate key");
-    assert.equal(await settingsDialog.getByLabel("API key").inputValue(), "");
-    await click("Cancel");
-    await click("Delete acme-demo");
-    await click("Delete");
-    await settingsDialog.getByText("No model providers yet").waitFor();
-    await click("Connections");
-    await click("Add");
-    await settingsDialog.getByLabel("Connection name").fill("support");
-    await settingsDialog.getByLabel("Slack workspace ID").fill("T123");
-    await click("Create");
-    await settingsDialog.getByText("install.example.org").waitFor();
+    await settings.locator("dl").getByText("3", { exact: true }).waitFor();
+    await previewSettings("detail");
+    await menuAction("acme-demo", "Rotate key");
+    assert.equal(await settings.getByLabel("API key").inputValue(), "");
+    await settingsClick("Cancel");
+    await settingsClick("Edit");
+    await settings.getByLabel("HTTPS base URL").fill("https://example.com/v2");
+    await settingsClick("Save");
+    await settings.getByText("https://example.com/v2").waitFor();
+    await settingsClick("Edit");
+    fixture.update("/apis/models.airohq.dev/v1alpha1/providers", (state) => {
+      state.provider.metadata.generation++;
+      state.provider.spec.baseURL = "https://example.com/v3";
+    });
+    await settingsClick("Save");
+    await settings.getByText(/Provider changed/).waitFor();
+    await settingsClick("Cancel");
+    await settings.getByText("https://example.com/v3").waitFor();
+    await menuAction("acme-demo", "Delete");
+    await settingsClick("Delete");
+    await settings.getByText("No model providers yet").waitFor();
+    await settingsClick("Connections");
+    await settingsClick("Add");
+    await settings.getByLabel("Connection name").fill("support");
+    if (!background) await p.bringToFront();
+    await click("Account and tenant");
+    await click("Tenant settings…");
+    if (!background) await settings.waitForFunction(() => document.hasFocus());
+    await checkBackground();
+    assert.equal(app.windows().length, 2);
+    assert.equal(
+      await settings.getByLabel("Connection name").inputValue(),
+      "support",
+    );
+    await settings.getByLabel("Slack workspace ID").fill("T123");
+    await settingsClick("Create");
+    await settingsClick("acme-support");
+    await settings.getByText("install.example.org").waitFor();
+    await settingsClick("Actions for acme-support");
+    await settings
+      .getByRole("menuitem", { name: "Install", exact: true })
+      .locator("svg.lucide-external-link")
+      .waitFor();
+    await settings.keyboard.press("Escape");
+    await settings.getByRole("menu").waitFor({ state: "hidden" });
     fixture.update("/apis/airohq.dev/v1alpha1/connections", (state) => {
       state.connection.status = {
         account: { name: "Support" },
         conditions: [{ type: "Ready", status: "True" }],
       };
     });
-    await settingsDialog.getByText("slack · Support · Ready").waitFor();
+    await settings.getByText("Support", { exact: true }).waitFor();
+    await settingsClick("Edit");
+    assert.equal(
+      await settings.getByLabel("Slack workspace ID").inputValue(),
+      "T123",
+    );
+    const connectorField = settings.getByRole("combobox", {
+      name: "Connector",
+    });
+    assert.ok(await connectorField.isDisabled());
+    assert.equal(await connectorField.inputValue(), "slack");
+    await previewSettings("edit");
+    await settings.getByLabel("Slack workspace ID").fill("T456");
+    await settingsClick("Save");
+    await settings.getByText("T456").waitFor();
+    await settings
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByText("Connections")
+      .click();
+    await settingsClick("acme-support");
     assert.equal(
       fixture.watching("/apis/models.airohq.dev/v1alpha1/providers"),
       false,
     );
     assert.equal(
-      await settingsDialog.getByRole("button", { name: "Refresh" }).count(),
+      await settings.getByRole("button", { name: "Refresh" }).count(),
       0,
     );
-    await click("Delete acme-support");
-    await p.keyboard.press("Escape");
-    await click("Delete acme-support");
-    await click("Delete");
-    await settingsDialog.getByText("acme-slack", { exact: true }).waitFor();
-    await button("Delete acme-support").waitFor({ state: "detached" });
-    assert.equal(await settingsDialog.getByText("MCP").count(), 0);
-    await click("Close Tenant settings");
+    await menuAction("acme-support", "Delete");
+    await settings.keyboard.press("Escape");
+    await menuAction("acme-support", "Delete");
+    await settingsClick("Delete");
+    await settings.getByText("acme-slack", { exact: true }).waitFor();
+    await settingsButton("acme-support").waitFor({ state: "detached" });
+    fixture.update("/apis/airohq.dev/v1alpha1/connections", (state) => {
+      state.connection = {
+        metadata: {
+          name: "acme-events",
+          uid: "acme-events",
+          generation: 1,
+          resourceVersion: "1",
+          labels: { "airohq.dev/tenant": "acme" },
+        },
+        spec: {
+          connectorRef: { name: "ci" },
+          cloudevents: { tokenSecretRef: { name: "events-token" } },
+        },
+      };
+    });
+    await settingsClick("acme-events");
+    await settingsClick("Edit");
+    assert.ok(await connectorField.isDisabled());
+    assert.equal(await connectorField.inputValue(), "ci");
+    const secret = settings.getByLabel("Token secret name");
+    assert.equal(await secret.inputValue(), "events-token");
+    await secret.fill("replacement-token");
+    await answerConfirmation(settings, false, () =>
+      settings.keyboard.press("Escape"),
+    );
+    assert.equal(await secret.inputValue(), "replacement-token");
+    await settingsClick("Save");
+    await settings.getByText("replacement-token").waitFor();
+    await menuAction("acme-events", "Delete");
+    await settingsClick("Delete");
+    await settingsButton("acme-slack").waitFor();
+    assert.equal(await settings.getByText("MCP").count(), 0);
+    await checkBackground();
+    await settings.close();
     const mcpPage = p.getByRole("region", { name: "MCP", exact: true });
     await click("MCP");
     const pageAction = async (name) => {
@@ -326,8 +469,7 @@ test(
     await searchTools.fill("custom_action");
     await click("Add by name");
     assert.ok(await tool("custom_action").isChecked());
-    p.once("dialog", (d) => d.dismiss());
-    await click("Back to issues");
+    await answerConfirmation(p, false, () => click("Back to issues"));
     assert.ok(await tool("custom_action").isChecked());
     await tool("custom_action").uncheck();
     await click("Save");
@@ -342,6 +484,43 @@ test(
     await mcpPage.getByText("github", { exact: true }).waitFor();
     await button("issues").waitFor({ state: "detached" });
     await click("github");
+    const connectionLink = mcpPage.getByRole("button", {
+      name: "acme-ci",
+      exact: true,
+    });
+    await connectionLink.locator("svg.lucide-external-link").waitFor();
+    const openingConnection = app.waitForEvent("window");
+    await connectionLink.click();
+    const linked = await openingConnection;
+    linked.setDefaultTimeout(12000);
+    const linkedButton = (name) =>
+      linked.getByRole("button", { name, exact: true });
+    const linkedDetails = linked.getByRole("heading", {
+      name: "acme-ci",
+      exact: true,
+    });
+    await linkedDetails.waitFor();
+    await linked.locator("dd").filter({ hasText: "ci" }).first().waitFor();
+    await linkedButton("Model providers").click();
+    await linkedButton("Add").click();
+    const draftProvider = linked.getByLabel("Provider name");
+    await draftProvider.fill("draft");
+    if (!background) await p.bringToFront();
+    await answerConfirmation(linked, false, () => connectionLink.click());
+    await checkBackground();
+    assert.equal(await draftProvider.inputValue(), "draft");
+    await linkedButton("Cancel").click();
+    if (!background) await p.bringToFront();
+    await connectionLink.click();
+    await linkedDetails.waitFor();
+    assert.equal(app.windows().length, 2);
+    await checkBackground();
+    await linkedButton("Back to Connections").click();
+    await linkedButton("acme-slack").waitFor();
+    await linked.close();
+    await mcpPage
+      .getByRole("heading", { name: "github", exact: true })
+      .waitFor();
     await click("Edit");
     assert.ok(await allTools.isChecked());
     await click("Cancel");
@@ -570,8 +749,7 @@ test(
       const body = document.querySelector(".mcp-body");
       return body.scrollHeight <= body.clientHeight;
     });
-    p.once("dialog", (d) => d.accept());
-    await p.keyboard.press("Escape");
+    await answerConfirmation(p, true, () => p.keyboard.press("Escape"));
     await mcpPage
       .getByRole("heading", { name: "github", exact: true })
       .waitFor();
@@ -618,11 +796,9 @@ test(
     await submitCreate.click();
     await triggers.getByText("ci-events").waitFor();
     await idle();
-    p.once("dialog", (d) => d.dismiss());
-    await click("Remove ci-events");
+    await answerConfirmation(p, false, () => click("Remove ci-events"));
     await triggers.getByText("ci-events").waitFor();
-    p.once("dialog", (d) => d.accept());
-    await click("Remove ci-events");
+    await answerConfirmation(p, true, () => click("Remove ci-events"));
     await idle();
     assert.equal(await triggers.getByText("ci-events").count(), 0);
     await tab("Knowledge");
@@ -1031,11 +1207,9 @@ test(
       name: /^Stop turn for/,
     });
     assert.equal(await stopTurn.count(), 1);
-    p.once("dialog", (d) => d.dismiss());
-    await stopTurn.click();
+    await answerConfirmation(p, false, () => stopTurn.click());
     await sessionList.getByText(/working ·/).waitFor();
-    p.once("dialog", (d) => d.accept());
-    await stopTurn.click();
+    await answerConfirmation(p, true, () => stopTurn.click());
     await idle();
     await sessionList.getByText(/canceled ·/).waitFor();
     assert.equal(await stopTurn.count(), 0);
@@ -1078,9 +1252,11 @@ test(
     await click("Sessions");
     await chooseAssistant();
     await p.locator("#sessions").waitFor();
+    await checkBackground();
     await app.close();
     app = await launch();
     p = await app.firstWindow();
+    await checkBackground();
     p.setDefaultTimeout(12000);
     await checkSelection();
     await chooseAssistant();

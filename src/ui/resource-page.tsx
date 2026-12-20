@@ -1,6 +1,20 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Ellipsis, Pencil, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  Ellipsis,
+  ExternalLink,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { Button } from "./button";
+
+export function ResourceChevron() {
+  return (
+    <td className="resource-chevron" aria-hidden="true">
+      <ChevronRight className="ml-auto text-(--muted)" size={16} />
+    </td>
+  );
+}
 
 export function Breadcrumb({
   parents,
@@ -39,9 +53,11 @@ export function ResourceActions({
   name,
   edit,
   remove,
+  secondary,
 }: {
   name: string;
-  edit: () => void;
+  edit?: () => void;
+  secondary?: { label: string; open: () => void; browser: boolean };
   remove: () => void;
 }) {
   return (
@@ -59,6 +75,23 @@ export function ResourceActions({
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Content align="end" sideOffset={6} className="resource-actions">
+            {secondary && (
+              <Menu.Item
+                onSelect={secondary.open}
+                aria-description={
+                  secondary.browser ? "Opens in your browser" : undefined
+                }
+              >
+                {secondary.label}
+                {secondary.browser && (
+                  <ExternalLink
+                    size={14}
+                    className="ml-auto"
+                    aria-hidden="true"
+                  />
+                )}
+              </Menu.Item>
+            )}
             <Menu.Item
               onSelect={remove}
               className="text-red-700 dark:text-red-400"
@@ -68,9 +101,11 @@ export function ResourceActions({
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
-      <Button size="sm" onClick={edit}>
-        <Pencil /> Edit
-      </Button>
+      {edit && (
+        <Button size="sm" onClick={edit}>
+          <Pencil /> Edit
+        </Button>
+      )}
     </>
   );
 }

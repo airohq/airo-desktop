@@ -393,6 +393,7 @@ export async function execute(
   }
   switch (a.op) {
     case "listConnections":
+    case "updateConnection":
     case "createConnection":
     case "installConnection":
     case "deleteConnection":
@@ -401,6 +402,7 @@ export async function execute(
         a,
       );
     case "providers":
+    case "updateProvider":
     case "createProvider":
     case "setupProvider":
     case "deleteProvider":

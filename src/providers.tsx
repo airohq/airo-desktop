@@ -1,262 +1,156 @@
-import { Field, FormActions } from "./ui/dialog";
+import { Field } from "./ui/dialog";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
-import type { Provider, ProviderAction } from "./api";
-import { Button } from "./ui/button";
-
-type Edit = { kind: "create" } | { kind: "key" | "delete"; provider: Provider };
-
-import { ListHeading, useWatchedList } from "./resource-list";
+import type { Provider } from "./api";
+import { ResourceList, useWatchedList } from "./resource-list";
 import type { SettingsPage } from "./tenant-settings";
-export function Providers({ scope, busy, setBusy }: SettingsPage) {
-  const { data: items, watchError } = useWatchedList({
-    op: "providers",
-    scope,
-  });
-  const [edit, setEdit] = useState<Edit>();
-  const [type, setType] = useState("OpenAI");
 
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const provider = edit && edit.kind !== "create" ? edit.provider : undefined;
-
-  function navigate(next?: Edit) {
-    setEdit(next);
-    setError("");
-    setNotice("");
-  }
-
-  async function save(change: Exclude<ProviderAction, { op: "providers" }>) {
-    setError("");
-    setNotice("");
-    try {
-      setBusy(
-        change.op === "deleteProvider" ? "Deleting provider…" : "Saving…",
-      );
-      await window.airo.request(change);
-      setEdit(undefined);
-      setNotice(
-        change.op === "createProvider"
-          ? "Provider created. Set its API key to connect."
-          : change.op === "setupProvider"
-            ? "Key saved. Model discovery updates automatically."
-            : "Provider deleted.",
-      );
-    } catch (e) {
-      setError(
-        String(e).replace(
-          /^Error: Error invoking remote method 'request': Error: /,
-          "",
-        ),
-      );
-    } finally {
-      setBusy("");
-    }
-  }
-
+function ProviderFields({ tenant, item }: { tenant: string; item?: Provider }) {
+  const [type, setType] = useState(item?.type ?? "OpenAI");
   return (
     <>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (busy || !edit) return;
-          const data = new FormData(e.currentTarget);
-          const field = (key: string) => String(data.get(key) ?? "").trim();
-          if (edit.kind === "create")
-            void save({
-              op: "createProvider",
-              scope,
-              name: field("name"),
-              type,
-              baseURL: field("baseURL"),
-            });
-          else if (edit.kind === "delete")
-            void save({
-              op: "deleteProvider",
-              scope,
-              provider: edit.provider,
-            });
-          else {
-            const apiKey = field("apiKey");
-            e.currentTarget.reset();
-            void save({
-              op: "setupProvider",
-              scope,
-              provider: edit.provider,
-              apiKey,
-            });
-          }
-        }}
-      >
-        <fieldset disabled={!!busy}>
-          <ListHeading
-            title={
-              edit?.kind === "create"
-                ? "New model provider"
-                : edit?.kind === "delete"
-                  ? "Delete model provider"
-                  : edit?.kind === "key"
-                    ? "Set API key"
-                    : "Model providers"
-            }
-            disabled={!items}
-            add={edit ? undefined : () => navigate({ kind: "create" })}
+      {!item && (
+        <Field
+          label="Provider name"
+          help={`Airo adds the ${tenant}- prefix automatically.`}
+        >
+          <input
+            autoFocus
+            name="name"
+            required
+            pattern="[a-z0-9][a-z0-9\-]*"
+            placeholder="production"
           />
-          {!edit ? (
-            <div className="summary">
-              {!items && !watchError && <p role="status">Loading…</p>}
-              {items?.length === 0 && (
-                <p className="hint">No model providers yet</p>
-              )}
-              {!!items?.length && (
-                <ul>
-                  {items.map((item) => (
-                    <li key={item.uid}>
-                      <div className="min-w-0 flex-1">
-                        <h2>{item.name}</h2>
-                        <p className="text-(--muted)">
-                          {item.type} ·{" "}
-                          {item.ready
-                            ? "Ready"
-                            : item.reason === "CredentialsRequired"
-                              ? "API key required"
-                              : item.reason || "Pending"}{" "}
-                          · {item.models}{" "}
-                          {item.models === 1 ? "model" : "models"}
-                        </p>
-                        {item.baseURL && <small>{item.baseURL}</small>}
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          navigate({ kind: "key", provider: item })
-                        }
-                      >
-                        {item.ready ? "Rotate key" : "Set API key"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={"Delete " + item.name}
-                        onClick={() =>
-                          navigate({ kind: "delete", provider: item })
-                        }
-                      >
-                        <Trash2 />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <>
-              {edit.kind === "create" ? (
-                <>
-                  <Field
-                    label="Provider name"
-                    help={`Airo adds the ${scope.tenant}- prefix automatically.`}
-                  >
-                    <input
-                      autoFocus
-                      name="name"
-                      required
-                      pattern="[a-z0-9][a-z0-9\-]*"
-                      placeholder="production"
-                    />
-                  </Field>
-                  <label>
-                    Provider type
-                    <select
-                      value={type}
-                      onChange={(e) => setType(e.target.value)}
-                    >
-                      <option>OpenAI</option>
-                      <option>Anthropic</option>
-                      <option value="OpenAICompatible">
-                        OpenAI compatible
-                      </option>
-                      <option>Jev</option>
-                    </select>
-                  </label>
-                  {(type === "OpenAICompatible" || type === "Anthropic") && (
-                    <label key={type}>
-                      HTTPS base URL{type === "Anthropic" && " (optional)"}
-                      <input
-                        name="baseURL"
-                        type="url"
-                        pattern="https://.+"
-                        required={type === "OpenAICompatible"}
-                        placeholder={
-                          type === "Anthropic"
-                            ? "https://api.anthropic.com"
-                            : "https://example.com/v1"
-                        }
-                      />
-                    </label>
-                  )}
-                </>
-              ) : (
-                <>
-                  <h2>
-                    {provider?.name} · {provider?.type}
-                  </h2>
-                  {provider?.baseURL && <p>{provider.baseURL}</p>}
-                  {edit.kind === "delete" ? (
-                    <p>
-                      Deleting this provider can interrupt agents using its
-                      models in any project in {scope.tenant}.
-                    </p>
-                  ) : (
-                    <>
-                      <Field
-                        label="API key"
-                        help="Saving replaces the existing key for every project in this tenant."
-                      >
-                        <input
-                          autoFocus
-                          type="password"
-                          autoComplete="new-password"
-                          name="apiKey"
-                          required
-                        />
-                      </Field>
-                    </>
-                  )}
-                </>
-              )}
-              <FormActions
-                action={
-                  edit.kind === "delete"
-                    ? "Delete"
-                    : edit.kind === "key"
-                      ? "Save"
-                      : "Create"
-                }
-                cancel={() => navigate()}
-              />
-            </>
-          )}
-        </fieldset>
-      </form>
-      {watchError && (
-        <p role="status" className="px-6 pb-5">
-          {watchError}
-        </p>
+        </Field>
       )}
-      {notice && (
-        <p className="px-6 pb-5" role="status">
-          {notice}
-        </p>
+      <label>
+        Provider type
+        <select
+          name="type"
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+        >
+          <option>OpenAI</option>
+          <option>Anthropic</option>
+          <option value="OpenAICompatible">OpenAI compatible</option>
+          <option>Jev</option>
+        </select>
+      </label>
+      {(type === "OpenAICompatible" || type === "Anthropic") && (
+        <label key={type}>
+          HTTPS base URL{type === "Anthropic" && " (optional)"}
+          <input
+            name="baseURL"
+            type="url"
+            pattern="https://.+"
+            required={type === "OpenAICompatible"}
+            defaultValue={item?.type === type ? item.baseURL : ""}
+            placeholder={
+              type === "Anthropic"
+                ? "https://api.anthropic.com"
+                : "https://example.com/v1"
+            }
+          />
+        </label>
       )}
-      {error && (
-        <p className="px-6 pb-5 text-red-600 dark:text-red-400" role="alert">
-          {error}
+      {item && (
+        <p className="hint">
+          Changes affect every project using this provider. Only use an endpoint
+          you trust with provider credentials.
         </p>
       )}
     </>
+  );
+}
+
+function status(item: Provider) {
+  return item.ready
+    ? "Ready"
+    : item.reason === "CredentialsRequired"
+      ? "API key required"
+      : item.reason || "Pending";
+}
+const typeName = (item: Provider) =>
+  item.type === "OpenAICompatible" ? "OpenAI compatible" : item.type;
+export function Providers(props: SettingsPage) {
+  const { scope } = props;
+  const { data, watchError } = useWatchedList({ op: "providers", scope });
+  return (
+    <ResourceList<Provider>
+      {...props}
+      title="Model providers"
+      noun="model provider"
+      items={data}
+      watchError={watchError}
+      summary={(p) => ({
+        type: typeName(p),
+        status: status(p),
+        note: p.models + " " + (p.models === 1 ? "model" : "models"),
+      })}
+      details={(p) => [
+        ["Provider type", typeName(p)],
+        ["Status", status(p)],
+        ["Models", String(p.models)],
+        ["Base URL", p.baseURL],
+      ]}
+      secondary={(p) => ({ label: p.ready ? "Rotate key" : "Set API key" })}
+      fields={(item, keyForm) =>
+        keyForm && item ? (
+          <>
+            <p>
+              {item.name} · {typeName(item)}
+            </p>
+            {item.baseURL && <p>{item.baseURL}</p>}
+            <Field
+              label="API key"
+              help="Saving replaces the existing key for every project in this tenant."
+            >
+              <input
+                autoFocus
+                type="password"
+                autoComplete="new-password"
+                name="apiKey"
+                required
+              />
+            </Field>
+          </>
+        ) : (
+          <ProviderFields item={item} tenant={scope.tenant} />
+        )
+      }
+      warning={`Deleting this provider can interrupt agents using its models in any project in ${scope.tenant}.`}
+      save={(change, data) => {
+        const field = (key: string) => String(data.get(key) ?? "").trim();
+        const spec = { type: field("type"), baseURL: field("baseURL") };
+        switch (change.kind) {
+          case "create":
+            return window.airo.request({
+              op: "createProvider",
+              scope,
+              name: field("name"),
+              ...spec,
+            });
+          case "edit":
+            return window.airo.request({
+              op: "updateProvider",
+              scope,
+              provider: change.item,
+              ...spec,
+            });
+          case "delete":
+            return window.airo.request({
+              op: "deleteProvider",
+              scope,
+              provider: change.item,
+            });
+          case "key":
+            return window.airo.request({
+              op: "setupProvider",
+              scope,
+              provider: change.item,
+              apiKey: field("apiKey"),
+            });
+        }
+      }}
+    />
   );
 }

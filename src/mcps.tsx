@@ -1,4 +1,8 @@
-import { Breadcrumb, ResourceActions } from "./ui/resource-page";
+import {
+  Breadcrumb,
+  ResourceActions,
+  ResourceChevron,
+} from "./ui/resource-page";
 import { Field, FormActions } from "./ui/dialog";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { McpList, ManagedMcp, McpTool, Scope } from "./api";
@@ -9,7 +13,7 @@ import {
   Search,
   ListChecks,
   Plus,
-  ChevronRight,
+  ExternalLink,
   Plug,
 } from "lucide-react";
 import { useWatchedList, type Edit } from "./resource-list";
@@ -304,7 +308,15 @@ function Status({ item }: { item: ManagedMcp }) {
   );
 }
 
-function McpDetails({ item, data }: { item: ManagedMcp; data: McpList }) {
+function McpDetails({
+  item,
+  data,
+  scope,
+}: {
+  item: ManagedMcp;
+  data: McpList;
+  scope: Scope;
+}) {
   const catalog = new Map(
     data.connections
       .find((c) => c.name === item.connection)
@@ -316,7 +328,23 @@ function McpDetails({ item, data }: { item: ManagedMcp; data: McpList }) {
       <dl>
         <div>
           <dt>Connection</dt>
-          <dd>{item.connection}</dd>
+          <dd>
+            <button
+              type="button"
+              className="resource-link"
+              title="Open in the tenant settings window"
+              aria-description="Opens in the tenant settings window"
+              onClick={() =>
+                window.airo.settings({
+                  scope: { account: scope.account, tenant: scope.tenant },
+                  connection: item.connection,
+                })
+              }
+            >
+              <span>{item.connection}</span>
+              <ExternalLink size={14} aria-hidden="true" />
+            </button>
+          </dd>
         </div>
         <div>
           <dt>Status</dt>
@@ -399,9 +427,7 @@ function McpRow({ item, open }: { item: ManagedMcp; open: () => void }) {
             : "All resources"}
         </small>
       </td>
-      <td>
-        <ChevronRight className="text-(--muted)" size={16} />
-      </td>
+      <ResourceChevron />
     </tr>
   );
 }
@@ -629,7 +655,7 @@ export function McpPage({
             </form>
           ) : selection ? (
             selected && data ? (
-              <McpDetails item={selected} data={data} />
+              <McpDetails item={selected} data={data} scope={scope} />
             ) : (
               data && (
                 <p role="status">
@@ -665,9 +691,7 @@ export function McpPage({
                           <th>Name</th>
                           <th>Status</th>
                           <th>Access</th>
-                          <th>
-                            <span className="sr-only">Details</span>
-                          </th>
+                          <th aria-hidden="true" />
                         </tr>
                       </thead>
                       <tbody>

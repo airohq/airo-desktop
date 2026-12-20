@@ -27,7 +27,11 @@ export type Resource = {
   };
 };
 type Connection = Resource & {
-  spec: { connectorRef: { name: string } };
+  spec: {
+    connectorRef: { name: string };
+    slack?: { teamID?: string };
+    cloudevents?: { tokenSecretRef: { name: string } };
+  };
   status?: {
     account?: { name: string };
     mcp?: { tools?: McpTool[] };
@@ -115,6 +119,8 @@ export async function manageConnections(
       items: list.map((c) => ({
         ...ref(c),
         connector: c.spec.connectorRef.name,
+        teamID: c.spec.slack?.teamID,
+        tokenSecret: c.spec.cloudevents?.tokenSecretRef.name,
         account: c.status?.account?.name,
         status: readiness(c),
         installHost: installLink(c)?.host,
@@ -156,6 +162,21 @@ export async function manageConnections(
     throw Error("Connection unavailable in this tenant.");
   checkRevision(current, a.connection);
   if (a.op === "deleteConnection") return remove(k, target, current);
+  if (a.op === "updateConnection") {
+    const connector = (await connectors(k)).find(
+      (c) => c.name === current.spec.connectorRef.name,
+    );
+    if (connector?.type !== "slack" && connector?.type !== "cloudevents")
+      throw Error("No editable settings for this connector.");
+    await k.json(target, "PATCH", {
+      metadata: { resourceVersion: current.metadata.resourceVersion },
+      spec:
+        connector.type === "slack"
+          ? { slack: { teamID: a.teamID || null } }
+          : { cloudevents: { tokenSecretRef: { name: name(a.tokenSecret) } } },
+    });
+    return;
+  }
   const link = installLink(current);
   if (!link || link.host !== a.connection.installHost)
     throw Error("Install link unavailable. Try again in a moment.");

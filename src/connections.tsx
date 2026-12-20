@@ -1,123 +1,160 @@
 import { Field } from "./ui/dialog";
 import { useState } from "react";
-import { ExternalLink } from "lucide-react";
 import type { ConnectionList, ManagedConnection } from "./api";
 import type { SettingsPage } from "./tenant-settings";
-import { ResourceList, useWatchedList, type Edit } from "./resource-list";
-import { Button } from "./ui/button";
+import { ResourceList, useWatchedList } from "./resource-list";
 
 function ConnectionFields({
   connectors,
   tenant,
+  item,
 }: {
   connectors: NonNullable<ConnectionList["connectors"]>;
   tenant: string;
+  item?: ManagedConnection;
 }) {
-  const [selected, select] = useState(connectors[0]);
+  const [options] = useState(connectors);
+  const [selected, select] = useState(
+    connectors.find((c) => c.name === item?.connector) ?? connectors[0],
+  );
   return (
     <>
       <Field label="Connector" help={selected.description}>
         <select
           name="connector"
-          onChange={(e) => select(connectors[e.target.selectedIndex])}
+          value={selected.name}
+          disabled={!!item}
+          onChange={(e) => select(options[e.target.selectedIndex])}
         >
-          {connectors.map((c) => (
+          {options.map((c) => (
             <option key={c.name}>{c.name}</option>
           ))}
         </select>
       </Field>
-      <label>
-        Connection name
-        <input
-          key={selected.name}
-          name="name"
-          required
-          defaultValue={tenant + "-" + selected.name}
-        />
-      </label>
+      {!item && (
+        <label>
+          Connection name
+          <input
+            key={selected.name}
+            name="name"
+            required
+            defaultValue={tenant + "-" + selected.name}
+          />
+        </label>
+      )}
       {selected.type === "cloudevents" && (
         <Field
           label="Token secret name"
           help="Use the name of the secret your platform administrator created."
         >
-          <input name="tokenSecret" required />
+          <input name="tokenSecret" defaultValue={item?.tokenSecret} required />
         </Field>
       )}
       {selected.type === "slack" && (
         <label>
           Slack workspace ID (optional)
-          <input name="teamID" placeholder="T012AB3C4" />
+          <input
+            name="teamID"
+            defaultValue={item?.teamID}
+            pattern="[A-Z0-9]+"
+            placeholder="T012AB3C4"
+          />
         </label>
       )}
     </>
   );
 }
-export function Connections({ scope, ...props }: SettingsPage) {
-  const [edit, setEdit] = useState<Edit<ManagedConnection>>();
-  const list = useWatchedList({ op: "listConnections", scope });
+export function Connections(props: SettingsPage) {
+  const { scope } = props;
+  const { data, watchError } = useWatchedList({ op: "listConnections", scope });
+  const connector = (c: ManagedConnection) =>
+    data?.connectors?.find((x) => x.name === c.connector);
   return (
-    <ResourceList<ManagedConnection, ConnectionList>
+    <ResourceList<ManagedConnection>
       {...props}
-      edit={edit}
-      setEdit={setEdit}
       title="Connections"
       noun="connection"
-      {...list}
-      canAdd={(data) =>
-        !data.connectors
+      items={data?.items}
+      watchError={watchError}
+      blocked={
+        data &&
+        (!data.connectors
           ? "Could not load connectors."
           : !data.connectors.length
             ? "No connectors available."
-            : ""
+            : "")
       }
-      details={(c) => (
-        <>
-          {[c.connector, c.account, c.status].filter(Boolean).join(" · ")}
-          {c.webhook && <p className="select-text">Webhook · {c.webhook}</p>}
-          {c.installHost && <p>{c.installHost}</p>}
-        </>
-      )}
-      actions={(connection, run) =>
-        connection.installHost && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              run(() =>
+      summary={(c) => ({
+        type: c.connector,
+        status: c.status,
+        note: c.account,
+      })}
+      details={(c) => [
+        ["Connector", c.connector],
+        ["Status", c.status],
+        ["Account", c.account],
+        [
+          "Slack workspace ID",
+          connector(c)?.type === "slack"
+            ? c.teamID || "Any workspace"
+            : undefined,
+        ],
+        ["Token secret name", c.tokenSecret],
+        ["Webhook", c.webhook],
+        ["Installation host", c.installHost],
+      ]}
+      editable={(c) =>
+        ["slack", "cloudevents"].includes(connector(c)?.type ?? "")
+      }
+      secondary={(connection) =>
+        connection.installHost
+          ? {
+              label: connection.status === "Ready" ? "Reinstall" : "Install",
+              openInBrowser: () =>
                 window.airo.request({
                   op: "installConnection",
                   scope,
                   connection,
                 }),
-              )
             }
-          >
-            <ExternalLink />
-            {connection.status === "Ready" ? "Reinstall" : "Install"}
-          </Button>
-        )
+          : undefined
       }
-      fields={(data) => (
-        <ConnectionFields connectors={data.connectors!} tenant={scope.tenant} />
+      fields={(item) => (
+        <ConnectionFields
+          connectors={data!.connectors!}
+          tenant={scope.tenant}
+          item={item}
+        />
       )}
       warning="Triggers and MCPs across the tenant may stop working."
-      save={(edit, form) =>
-        edit.kind === "create"
-          ? window.airo.request({
-              op: "createConnection",
-              scope,
-              name: String(form.get("name")).trim(),
-              connector: String(form.get("connector")),
-              tokenSecret: String(form.get("tokenSecret") ?? "").trim(),
-              teamID: String(form.get("teamID") ?? "").trim(),
-            })
-          : window.airo.request({
-              op: "deleteConnection",
-              scope,
-              connection: edit.item,
-            })
-      }
+      save={(change, form) => {
+        const tokenSecret = String(form.get("tokenSecret") ?? "").trim();
+        const teamID = String(form.get("teamID") ?? "").trim();
+        if (change.kind === "create")
+          return window.airo.request({
+            op: "createConnection",
+            scope,
+            name: String(form.get("name")).trim(),
+            connector: String(form.get("connector")),
+            tokenSecret,
+            teamID,
+          });
+        if (change.kind === "edit")
+          return window.airo.request({
+            op: "updateConnection",
+            scope,
+            connection: change.item,
+            tokenSecret,
+            teamID,
+          });
+        if (change.kind === "delete")
+          return window.airo.request({
+            op: "deleteConnection",
+            scope,
+            connection: change.item,
+          });
+        throw Error("Unsupported connection action.");
+      }}
     />
   );
 }
