@@ -1020,6 +1020,14 @@ test(
     await instructionHeading
       .getByRole("button", { name: "Exit full page" })
       .click();
+    await click("Actions for demo");
+    const disabledExport = p.getByRole("menuitem", {
+      name: "Export",
+      exact: true,
+    });
+    assert.ok(await disabledExport.isDisabled());
+    await p.keyboard.press("Escape");
+    await disabledExport.waitFor({ state: "hidden" });
     await p.getByRole("tab", { name: "General" }).press("ArrowRight");
     assert.equal(await model.inputValue(), "mini");
     await p.getByRole("tab", { name: "Runtime" }).press("ArrowRight");
@@ -1274,6 +1282,70 @@ test(
     await chooseAssistant();
     await p.locator(".settings").waitFor();
     assert.equal(await p.locator("#sessions").count(), 0);
+
+    await click("Agent settings");
+    const exported = path.join(dir, "assistant.agent.yaml");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, exported);
+    const exportItem = p.getByRole("menuitem", { name: "Export", exact: true });
+    await click("Actions for assistant");
+    await exportItem.waitFor();
+    assert.equal(await p.getByRole("menuitem", { name: "Delete" }).count(), 0);
+    await p.keyboard.press("Escape");
+    await exportItem.waitFor({ state: "hidden" });
+    await click("Actions for assistant");
+    await exportItem.click();
+    await idle();
+    const yaml = fs.readFileSync(exported, "utf8");
+    assert.match(yaml, /^kind: Agent$/m);
+    const manifest = require("yaml").parse(yaml);
+    assert.deepEqual(manifest.metadata, { name: "assistant" });
+    assert.equal(manifest.status, undefined);
+    assert.equal(manifest.spec.harnessRef.name, "claude");
+    assert.equal(manifest.spec.template.inline.modelConfig.name, "sonnet-5.5");
+    await click("Back to chat");
+    const importFile = (filePath) =>
+      app.evaluate(({ dialog, Menu }, path) => {
+        const file = Menu.getApplicationMenu().items.find(
+          (item) => item.role?.toLowerCase() === "filemenu",
+        );
+        const item = file.submenu.items.find(
+          (entry) => entry.label === "Import…",
+        );
+        if (!item.enabled) throw Error("Import is disabled");
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        });
+        item.click();
+      }, filePath);
+    assert.equal(await button("Import agent").count(), 0);
+    const broken = path.join(dir, "broken.json");
+    fs.writeFileSync(broken, "{");
+    await importFile(broken);
+    await p.getByText(/Invalid JSON/).waitFor();
+    await click("Dismiss");
+    const withTools = structuredClone(manifest);
+    withTools.spec.template.inline.tools = [
+      { mcp: { server: { name: "private-server" } } },
+    ];
+    const toolsFile = path.join(dir, "tools.json");
+    fs.writeFileSync(toolsFile, JSON.stringify(withTools));
+    await importFile(toolsFile);
+    await p.getByText(/MCP servers not listed.*private-server/).waitFor();
+    await click("Cancel");
+    await importFile(exported);
+    await p.getByText("This name is taken.", { exact: false }).waitFor();
+    assert.ok(await button("Import").isDisabled());
+    await p.locator("dialog input").fill("assistant-copy");
+    await click("Import");
+    await idle();
+    await p.locator('.row[title="assistant-copy"]').waitFor();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).createdAgent, {
+      ...manifest,
+      metadata: { name: "assistant-copy" },
+    });
 
     // Send synthetic updater events through the real sandboxed preload.
     const sendUpdate = (status) =>

@@ -1,3 +1,4 @@
+import { agentManifest, apiVersion as agentVersion } from "./manifest";
 import { manageMcps } from "./mcp-resources";
 import { manageConnections } from "./connection-resources";
 import { manageProviders } from "./provider-resources";
@@ -117,8 +118,7 @@ type Connection = {
   status?: { reply?: TriggerConnection["reply"] };
 };
 const tenantLabel = "capsule.clastix.io/tenant";
-const agentVersion = "api.kagent.dev/v1alpha3",
-  triggerVersion = "triggers.airohq.dev/v1alpha1";
+const triggerVersion = "triggers.airohq.dev/v1alpha1";
 const platform = "/apis/airohq.dev/v1alpha1/";
 const namespaces = "/api/v1/namespaces";
 const paths = (project: string) => {
@@ -441,9 +441,15 @@ export async function execute(
   if (a.op === "servers") return serverNames(k, project);
   if (a.op === "agents") return snapshot(k, a.scope);
   const p = paths(project);
+  if (a.op === "importAgent") {
+    await k.json(p.agents, "POST", agentManifest(a.manifest));
+    return;
+  }
   const agent = name(a.agent),
     url = p.agents + "/" + agent;
   switch (a.op) {
+    case "exportAgent":
+      return agentManifest(await k.json(url));
     case "createTrigger": {
       if (!!a.preset === !!a.filter.trim())
         throw Error("Choose one event preset or enter a custom filter.");

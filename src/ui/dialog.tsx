@@ -93,7 +93,7 @@ export function FormActions({
   disabled,
 }: {
   form?: string;
-  action: "Create" | "Add" | "Save" | "Delete";
+  action: "Import" | "Create" | "Add" | "Save" | "Delete";
   cancel: () => void;
   disabled?: boolean;
 }) {

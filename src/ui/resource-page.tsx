@@ -49,6 +49,44 @@ export function Breadcrumb({
   );
 }
 
+export function ActionsMenu({
+  name,
+  children,
+  disabled,
+}: {
+  name: string;
+  children: React.ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger asChild>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label={"Actions for " + name}
+          title="More actions"
+          disabled={disabled}
+        >
+          <Ellipsis />
+        </Button>
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          align="end"
+          sideOffset={6}
+          className="resource-actions"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.stopPropagation();
+          }}
+        >
+          {children}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
 export function ResourceActions({
   name,
   edit,
@@ -62,45 +100,24 @@ export function ResourceActions({
 }) {
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger asChild>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={"Actions for " + name}
-            title="More actions"
+      <ActionsMenu name={name}>
+        {secondary && (
+          <Menu.Item
+            onSelect={secondary.open}
+            aria-description={
+              secondary.browser ? "Opens in your browser" : undefined
+            }
           >
-            <Ellipsis />
-          </Button>
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Content align="end" sideOffset={6} className="resource-actions">
-            {secondary && (
-              <Menu.Item
-                onSelect={secondary.open}
-                aria-description={
-                  secondary.browser ? "Opens in your browser" : undefined
-                }
-              >
-                {secondary.label}
-                {secondary.browser && (
-                  <ExternalLink
-                    size={14}
-                    className="ml-auto"
-                    aria-hidden="true"
-                  />
-                )}
-              </Menu.Item>
+            {secondary.label}
+            {secondary.browser && (
+              <ExternalLink size={14} className="ml-auto" aria-hidden="true" />
             )}
-            <Menu.Item
-              onSelect={remove}
-              className="text-red-700 dark:text-red-400"
-            >
-              <Trash2 size={15} /> Delete
-            </Menu.Item>
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
+          </Menu.Item>
+        )}
+        <Menu.Item onSelect={remove} className="text-red-700 dark:text-red-400">
+          <Trash2 size={15} /> Delete
+        </Menu.Item>
+      </ActionsMenu>
       {edit && (
         <Button size="sm" onClick={edit}>
           <Pencil /> Edit
