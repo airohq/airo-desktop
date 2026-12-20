@@ -32,7 +32,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Xvfb already isolates the UI. Exercise native window focus and dialogs here.
       - run: xvfb-run -a npm test
+        timeout-minutes: 5
+        env:
+          AIRO_TEST_VISIBLE: "1"
       - if: github.event_name != 'pull_request'
         id: plan
         env:

@@ -1,3 +1,4 @@
+import { TenantSettings } from "./tenant-settings";
 import { DialogHeader, FormActions } from "./ui/dialog";
 import { McpPage } from "./mcps";
 import { MarkdownText } from "./markdown-text";
@@ -1242,4 +1243,9 @@ function WorkspaceView({
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+void window.airo.settingsTarget().then((target) => {
+  if (target) document.title = "Tenant settings — " + target.scope.tenant;
+  createRoot(document.getElementById("root")!).render(
+    target ? <TenantSettings {...target} /> : <App />,
+  );
+});

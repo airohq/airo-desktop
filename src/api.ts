@@ -14,6 +14,7 @@ export type Provider = {
 export type ProviderAction = { scope: TenantScope } & (
   | { op: "providers" }
   | { op: "createProvider"; name: string; type: string; baseURL: string }
+  | { op: "updateProvider"; provider: Provider; type: string; baseURL: string }
   | { op: "setupProvider"; provider: Provider; apiKey: string }
   | { op: "deleteProvider"; provider: Provider }
 );
@@ -144,7 +145,11 @@ export type WatchAction = Extract<
   Action,
   { op: "agents" | "providers" | "listConnections" | "listMcps" | "servers" }
 >;
+export type SettingsTarget = { scope: TenantScope; connection?: string };
 export interface API {
+  settingsTarget(): Promise<SettingsTarget | undefined>;
+  settings(target?: SettingsTarget): void;
+  onOpenConnection(listener: (name: string) => void): () => void;
   watch<T extends WatchAction>(
     action: T,
     listener: (items: Result<T>) => void,
@@ -187,6 +192,8 @@ export type UpdateCommand =
 export type ResourceRef = { name: string; uid: string; generation: number };
 export type ManagedConnection = ResourceRef & {
   connector: string;
+  teamID?: string;
+  tokenSecret?: string;
   account?: string;
   status: string;
   installHost?: string;
@@ -202,6 +209,12 @@ export type ConnectionAction = { scope: TenantScope } & (
       op: "createConnection";
       name: string;
       connector: string;
+      teamID: string;
+      tokenSecret: string;
+    }
+  | {
+      op: "updateConnection";
+      connection: ManagedConnection;
       teamID: string;
       tokenSecret: string;
     }

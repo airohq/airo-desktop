@@ -14,6 +14,12 @@ Prefer Kubernetes-native APIs, standard A2A and established protocols. Keep Airo
 
 ## Interface conventions
 
+### Windows and dialogs
+
+Use a page for work that spans several sections or requires sustained editing. Give tenant settings a separate, resizable window so people can refer to the project while configuring shared resources. Use a charcoal sidebar for tenant settings in both appearances. Keep the tenant, section navigation and account there. Use the content toolbar for breadcrumbs and page actions. Reopening settings focuses the existing window and preserves the current form.
+
+Reserve modals for short, focused tasks such as a creation wizard, a confirmation or a choice that needs more room than the page provides.
+
 ### Actions
 
 Use the shortest verb that makes the outcome clear in context. A form titled **New MCP** already identifies the object, so the primary button says **Create**. Keep the object in a standalone command such as **New project** or **Rotate key** when the verb alone would be ambiguous. This follows [Apple’s guidance on succinct action labels](https://developer.apple.com/design/human-interface-guidelines/alerts).
@@ -46,7 +52,7 @@ Place the task title on the left. Show the scope immediately before the close bu
 
 | Task | Header context |
 | --- | --- |
-| Tenant settings, model providers, connections, new project | Tenant · acme |
+| New project | Tenant · acme |
 | New agent | Folder icon and acme-development |
 | Add a skill or MCP to an agent, create a trigger | Folder icon and project name on the right, target agent below the title |
 | Software updates | No tenant or project |
@@ -63,13 +69,18 @@ For example, the **Allowed resources** field can show `owner/repository` as a pl
 
 Make resource names navigable wherever one resource references another. Open the referenced item directly in its own scope so people can follow how their setup fits together. For example, selecting **github** on an agent opens **MCP / github**.
 
+Choose the trailing icon by where the link opens.
+
+- Use a right chevron (`ChevronRight`) for navigation within the current window, such as an agent’s MCP reference.
+- Use the up-right arrow leaving a square (`ExternalLink`) for another Airo window or the browser. This includes focusing an existing window. For example, an MCP’s connection opens in Tenant settings, and **Install** opens in the browser. Describe the destination to screen readers and keep the icon decorative.
+
 Back returns to the source with its tab, scroll position and draft intact. Breadcrumbs follow the destination’s hierarchy. Keep navigation separate from editing or detaching a reference. If the target is unavailable, explain why and keep a way back.
 
 ### Resource pages
 
 Use the full workspace. Show the active project once in the sidebar. Repeat scope in a page header only when the sidebar is hidden or the page uses a different scope. Show a breadcrumb on nested pages, such as **MCP / github**. Each parent takes the user back to that level.
 
-- **Browse** — Show a bordered list with row dividers, key facts and **+ Add**. Support search for long lists. Open a row by click or keyboard.
+- **Browse** — Show a bordered list with row dividers, key facts and **+ Add**. Support search for long lists. Make the whole row clickable and its name keyboard accessible. Use the shared `ResourceChevron` at the far right of every row that opens a detail page in the same window. The muted chevron is a visual cue and has no separate tab stop.
 - **Inspect** — Show the item name, status and configuration read-only. Describe the result, such as **Enabled tools**, and keep choices such as **Allow selected** in the editor. Show **Edit** directly and keep **Delete** in the three-dot menu.
 - **Change** — Open a focused form. Return to the item after editing and the list after deletion. Confirm destructive actions and protect unsaved changes.
 
@@ -79,4 +90,4 @@ Place **MCP** first in the scrollable sidebar, followed by a small **Agents** he
 
 Use the shared [breadcrumb and actions menu](src/ui/resource-page.tsx) on detail pages.
 
-Use `DialogHeader`, `FormActions` and `Field` from [src/ui/dialog.tsx](src/ui/dialog.tsx). Use [ResourceDialog](src/resource-dialog.tsx) for tenant resource dialogs. Check light and dark appearances, long names, the minimum window size, keyboard navigation and Escape.
+Use `DialogHeader`, `FormActions` and `Field` from [src/ui/dialog.tsx](src/ui/dialog.tsx). Check light and dark appearances, long names, the minimum window size, keyboard navigation and Escape.

@@ -2,6 +2,16 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { API } from "./api";
 let watchId = 0;
 contextBridge.exposeInMainWorld("airo", {
+  settingsTarget: () => ipcRenderer.invoke("settingsTarget"),
+  settings: (target) => ipcRenderer.send("settings", target),
+  onOpenConnection: (listener) => {
+    const handle = (_event: Electron.IpcRendererEvent, name: string) =>
+      listener(name);
+    ipcRenderer.on("openConnection", handle);
+    return () => {
+      ipcRenderer.removeListener("openConnection", handle);
+    };
+  },
   update: (command) => ipcRenderer.invoke("update", command),
   onUpdate: (listener) => {
     const handle = (

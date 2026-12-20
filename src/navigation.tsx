@@ -1,15 +1,15 @@
-import { useRef, useState } from "react";
+import { useRef, useEffect } from "react";
 import {
   Building2,
   Settings,
   Check,
   ChevronDown,
   CircleUserRound,
+  ExternalLink,
   Folder,
   Plus,
   LogOut,
 } from "lucide-react";
-import { TenantSettings } from "./tenant-settings";
 import { useUpdates } from "./updates";
 import type { Scope, Workspace } from "./api";
 
@@ -103,12 +103,8 @@ export function ProfileMenu(
     discard: () => boolean;
   },
 ) {
-  const [settingsOpen, showTenantSettings] = useState(false);
   const tenant = props.data?.tenant.current ?? "";
-  const updates = useUpdates({
-    ...props,
-    blocked: props.blocked || settingsOpen,
-  });
+  const updates = useUpdates(props);
   const indicator = updates?.pending ? (
     <updates.Icon
       size={18}
@@ -118,6 +114,7 @@ export function ProfileMenu(
     />
   ) : null;
   const account = props.data?.account.current ?? "";
+  useEffect(() => () => window.airo.settings(), [account, tenant]);
   return (
     <footer>
       <button
@@ -138,12 +135,14 @@ export function ProfileMenu(
         <Choices kind="tenant" {...props} />
         <button
           disabled={!tenant || !account}
+          aria-description="Opens in a separate window"
           onClick={(e) => {
             e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
-            showTenantSettings(true);
+            window.airo.settings({ scope: { account, tenant } });
           }}
         >
           <Settings size={16} /> Tenant settings…
+          <ExternalLink size={14} className="ml-auto" aria-hidden="true" />
         </button>
         {updates?.pending && (
           <button
@@ -163,15 +162,6 @@ export function ProfileMenu(
           </button>
         </div>
       </div>
-      {settingsOpen && (
-        <TenantSettings
-          scope={{
-            account,
-            tenant,
-          }}
-          onClose={() => showTenantSettings(false)}
-        />
-      )}
       {updates?.dialog}
     </footer>
   );

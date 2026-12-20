@@ -798,10 +798,11 @@ button[data-slot] {
 .tools > div {
   overflow-wrap: anywhere;
 }
-:is(dialog, .mcp-page fieldset) label {
+:is(dialog, .tenant-window, .mcp-page fieldset) label {
   font-weight: 550;
   font-size: 13px;
 }
+.tenant-window input,
 dialog input,
 .mcp-page input,
 dialog textarea {
@@ -1158,15 +1159,11 @@ dialog .error {
   gap: 15px;
   min-width: 0;
 }
-:is(.editor, .resource-dialog) .summary > ul > li {
+.editor .summary > ul > li {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-}
-.resource-dialog .summary h2 {
-  font-size: 13px;
-  font-weight: 550;
 }
 .editor .summary li > :is(span, details) {
   flex: 1;
@@ -1421,7 +1418,7 @@ main:has(.expanded) > aside,
 .editor li[aria-busy="true"] {
   background: color-mix(in srgb, var(--tint) 42%, transparent);
 }
-:is(.editor, .resource-dialog) .summary > ul {
+.editor .summary > ul {
   overflow: hidden;
 }
 .editor li[aria-busy="true"] small {
@@ -1535,10 +1532,70 @@ dialog .update-check input {
   margin-top: 6px;
 }
 
-dialog.resource-dialog {
-  width: 800px;
-  height: min(660px, 90vh);
+.tenant-window > nav {
+  color-scheme: dark;
+  color: #f6f6f8;
+  background: #2e3035;
+  --muted: #b7bac4;
+  --line: #45474d;
+  --over: #3c3e45;
+  --violet: #7453d5;
+  padding-top: 36px;
+  app-region: drag;
+  user-select: none;
+}
+.tenant-window > nav :is(button, [title]) {
+  app-region: no-drag;
+}
+.tenant-window > nav button:not([aria-current]) {
+  color: #dddfe5;
+}
+.tenant-window > nav button:not([aria-current]) svg {
+  color: var(--muted);
+}
+.tenant-window > nav button[aria-current] {
+  background: #694bc3;
+  color: white;
+}
+.tenant-resources select:disabled {
+  background-color: var(--side);
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.75;
+}
+.tenant-resources label:has(> select:disabled)::after {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.tenant-resources .mcp-body {
+  padding-top: 8px;
   overflow-wrap: anywhere;
+}
+.tenant-resources .mcp-list th:first-child {
+  width: 40%;
+}
+.tenant-resources .mcp-list th:nth-child(2) {
+  width: auto;
+}
+.tenant-details {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 0 18px;
+}
+.tenant-details div {
+  display: grid;
+  grid-template-columns: minmax(110px, 30%) 1fr;
+  gap: 12px;
+  padding: 14px 0;
+}
+.tenant-details div + div {
+  border-top: 1px solid var(--line);
+}
+.tenant-details dt {
+  color: var(--muted);
+}
+.tenant-details dd {
+  user-select: text;
 }
 
 .mcp-fields {
@@ -1806,12 +1863,16 @@ dialog.workspace-dialog {
   width: 23%;
 }
 .mcp-list th:last-child {
-  width: 122px;
+  width: 44px;
 }
 .mcp-list td {
   border-top: 1px solid var(--line);
   padding: 16px 14px;
   overflow-wrap: anywhere;
+}
+.mcp-list td.resource-chevron {
+  padding-left: 0;
+  pointer-events: none;
 }
 .mcp-list small {
   display: block;

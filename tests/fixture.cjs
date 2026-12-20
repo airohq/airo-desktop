@@ -193,6 +193,23 @@ exports.start = async function (file, kubeconfig, t) {
           if (url.pathname.endsWith("/credentialsubmissions"))
             changed(providerPath);
         };
+      function patch(item) {
+        assert.equal(
+          req.headers["content-type"],
+          "application/merge-patch+json",
+        );
+        assert.deepEqual(body.metadata, {
+          resourceVersion: item.metadata.resourceVersion,
+        });
+        assert.ok(!body.spec.connectorRef);
+        item.spec = { ...item.spec, ...body.spec };
+        item.metadata.generation++;
+        item.metadata.resourceVersion = String(
+          Number(item.metadata.resourceVersion) + 1,
+        );
+        save();
+        res.end(JSON.stringify(item));
+      }
       const send = (value) => res.end(JSON.stringify(value));
       const list = (items) =>
         send({ metadata: { resourceVersion: revision(url.pathname) }, items });
@@ -264,10 +281,11 @@ exports.start = async function (file, kubeconfig, t) {
         );
       }
       if (url.pathname === providerPath + "/acme-demo") {
+        if (req.method === "PATCH") return patch(state.provider);
         if (req.method === "DELETE") {
           assert.deepEqual(body.preconditions, {
             uid: "acme-demo",
-            resourceVersion: "1",
+            resourceVersion: state.provider.metadata.resourceVersion,
           });
           delete state.provider;
           save();
@@ -409,6 +427,25 @@ exports.start = async function (file, kubeconfig, t) {
             },
           ]);
         }
+        if (req.method === "POST" && state.samples) {
+          if (
+            state.samples.some((c) => c.metadata.name === body.metadata.name)
+          ) {
+            res.statusCode = 409;
+            return send({ message: "Connection already exists." });
+          }
+          const created = {
+            ...body,
+            metadata: {
+              ...metadata(body.metadata.name),
+              generation: 1,
+              labels,
+            },
+          };
+          state.samples.push(created);
+          save();
+          return send(created);
+        }
         if (req.method === "POST") {
           assert.deepEqual(body.metadata, { name: "acme-support", labels });
           assert.deepEqual(body.spec, {
@@ -428,11 +465,24 @@ exports.start = async function (file, kubeconfig, t) {
           return send(state.connection);
         }
         if (key) {
+          if (state.samples) {
+            const sample = state.samples.find((c) => c.metadata.name === key);
+            if (sample) {
+              if (req.method === "PATCH") return patch(sample);
+              if (req.method === "DELETE") {
+                state.samples = state.samples.filter((c) => c !== sample);
+                save();
+                return send({});
+              }
+              return send(sample);
+            }
+          }
           assert.equal(key, state.connection.metadata.name);
+          if (req.method === "PATCH") return patch(state.connection);
           if (req.method === "DELETE") {
             assert.deepEqual(body.preconditions, {
               uid: key,
-              resourceVersion: "1",
+              resourceVersion: state.connection.metadata.resourceVersion,
             });
             delete state.connection;
             save();
@@ -442,73 +492,79 @@ exports.start = async function (file, kubeconfig, t) {
         }
         return list([
           ...(state.connection ? [state.connection] : []),
-          ...["slack", "ci"].map((name) => ({
-            metadata: { ...metadata("acme-" + name), labels, generation: 1 },
-            spec: { connectorRef: { name } },
-            status:
-              name === "slack"
-                ? { reply: { modes: ["channel", "thread"], default: "thread" } }
-                : {
-                    mcp: {
-                      tools: [
-                        {
-                          name: "add_comment_to_pending_review",
-                          description:
-                            "Add a review comment to the latest pending pull request review. A pending review must already exist for this request.",
-                        },
-                        {
-                          name: "add_issue_comment",
-                          description:
-                            "Add a comment to an issue or pull request in a repository.",
-                        },
-                        ...[
-                          "create_branch",
-                          "create_issue",
-                          "create_pull_request",
-                          "delete_file",
-                          "fork_repository",
-                          "get_commit",
-                          "get_file_contents",
-                          "get_label",
-                          "get_latest_release",
-                          "get_me",
-                          "get_release_by_tag",
-                          "get_tag",
-                          "get_team_members",
-                          "get_teams",
-                          "issue_read",
-                          "issue_write",
-                          "list_branches",
-                          "list_commits",
-                          "list_issue_types",
-                          "list_issues",
-                          "list_pull_requests",
-                          "list_releases",
-                          "list_tags",
-                          "merge_pull_request",
-                          "pull_request_read",
-                          "pull_request_review_write",
-                          "push_files",
-                          "request_copilot_review",
-                          "search_code",
-                          "search_issues",
-                          "search_pull_requests",
-                          "search_repositories",
-                          "search_users",
-                          "sub_issue_write",
-                          "update_pull_request",
-                          "update_pull_request_branch",
-                          "update_repository",
-                          "upload_release_asset",
-                          "list_workflows",
-                        ].map((name) => ({ name })),
-                        { name: "list", description: "List issues" },
-                        { name: "read", description: "Read an issue" },
-                        { name: "write", description: "Update an issue" },
-                      ],
+          ...(state.samples ??
+            ["slack", "ci"].map((name) => ({
+              metadata: { ...metadata("acme-" + name), labels, generation: 1 },
+              spec: { connectorRef: { name } },
+              status:
+                name === "slack"
+                  ? {
+                      reply: {
+                        modes: ["channel", "thread"],
+                        default: "thread",
+                      },
+                    }
+                  : {
+                      mcp: {
+                        tools: [
+                          {
+                            name: "add_comment_to_pending_review",
+                            description:
+                              "Add a review comment to the latest pending pull request review. A pending review must already exist for this request.",
+                          },
+                          {
+                            name: "add_issue_comment",
+                            description:
+                              "Add a comment to an issue or pull request in a repository.",
+                          },
+                          ...[
+                            "create_branch",
+                            "create_issue",
+                            "create_pull_request",
+                            "delete_file",
+                            "fork_repository",
+                            "get_commit",
+                            "get_file_contents",
+                            "get_label",
+                            "get_latest_release",
+                            "get_me",
+                            "get_release_by_tag",
+                            "get_tag",
+                            "get_team_members",
+                            "get_teams",
+                            "issue_read",
+                            "issue_write",
+                            "list_branches",
+                            "list_commits",
+                            "list_issue_types",
+                            "list_issues",
+                            "list_pull_requests",
+                            "list_releases",
+                            "list_tags",
+                            "merge_pull_request",
+                            "pull_request_read",
+                            "pull_request_review_write",
+                            "push_files",
+                            "request_copilot_review",
+                            "search_code",
+                            "search_issues",
+                            "search_pull_requests",
+                            "search_repositories",
+                            "search_users",
+                            "sub_issue_write",
+                            "update_pull_request",
+                            "update_pull_request_branch",
+                            "update_repository",
+                            "upload_release_asset",
+                            "list_workflows",
+                          ].map((name) => ({ name })),
+                          { name: "list", description: "List issues" },
+                          { name: "read", description: "Read an issue" },
+                          { name: "write", description: "Update an issue" },
+                        ],
+                      },
                     },
-                  },
-          })),
+            }))),
         ]);
       }
       if (resource === "connectors")
@@ -526,6 +582,7 @@ exports.start = async function (file, kubeconfig, t) {
               ],
             },
           },
+          { metadata: metadata("ci"), spec: { type: "cloudevents" } },
         ]);
       if (resource === "triggers") {
         if (!state.triggers) {

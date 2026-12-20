@@ -64,13 +64,7 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
     );
     return items.filter(belongs).map(parse);
   }
-  if (a.op === "createProvider") {
-    const prefix = tenant + "-";
-    const id = name(a.name.startsWith(prefix) ? a.name : prefix + a.name);
-    if (id.length > 63 || id.includes("."))
-      throw Error(
-        "Use a DNS label of at most 63 characters including the tenant prefix.",
-      );
+  if (a.op === "createProvider" || a.op === "updateProvider") {
     if (!["Anthropic", "OpenAI", "OpenAICompatible", "Jev"].includes(a.type))
       throw Error("Unknown provider type.");
     if (a.type === "OpenAICompatible" && !a.baseURL)
@@ -90,6 +84,14 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
           "Use an HTTPS provider URL without credentials, query or fragment.",
         );
     }
+  }
+  if (a.op === "createProvider") {
+    const prefix = tenant + "-";
+    const id = name(a.name.startsWith(prefix) ? a.name : prefix + a.name);
+    if (id.length > 63 || id.includes("."))
+      throw Error(
+        "Use a DNS label of at most 63 characters including the tenant prefix.",
+      );
     await k.json(providers, "POST", {
       apiVersion: version,
       kind: "Provider",
@@ -103,10 +105,19 @@ export async function manageProviders(k: Cluster, a: ProviderAction) {
   const { metadata, status, spec } = item;
   if (
     !belongs(item) ||
+    !metadata.resourceVersion ||
+    !metadata.uid ||
     metadata.uid !== a.provider.uid ||
     metadata.generation !== a.provider.generation
   )
     throw Error("Provider changed. Reopen the item to check its details.");
+  if (a.op === "updateProvider") {
+    await k.json(path, "PATCH", {
+      metadata: { resourceVersion: metadata.resourceVersion },
+      spec: { type: a.type, baseURL: a.baseURL || null },
+    });
+    return;
+  }
   if (a.op === "deleteProvider") {
     await k.json(path, "DELETE", {
       apiVersion: "v1",

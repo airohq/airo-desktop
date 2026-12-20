@@ -6,26 +6,52 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { downloadDmg } from "./mac-update";
 import { autoUpdater } from "electron-updater";
 import { createUpdater, type Preferences } from "./updater";
-import type { UpdateState } from "./api";
+import type { SettingsTarget, UpdateState } from "./api";
 const page = join(__dirname, "ui/index.html");
 const updateRepo = app.isPackaged && require("../package.json").updateRepo;
-let background: AbortController | undefined;
-let active: AbortController | undefined;
-function openWindow() {
+const backgroundTest =
+  !app.isPackaged && process.env.AIRO_TEST_BACKGROUND === "1";
+if (backgroundTest && process.platform === "darwin")
+  app.setActivationPolicy("accessory");
+
+const busyWindows = new Set<BrowserWindow>();
+function openWindow(initial?: SettingsTarget) {
+  const scope = initial?.scope;
+  let background: AbortController | undefined;
+  let active: AbortController | undefined;
   const win = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 990,
-    minHeight: 620,
-    title: "Airo",
-    ...(process.platform === "darwin"
+    ...(scope
       ? {
-          titleBarStyle: "hidden" as const,
-          trafficLightPosition: { x: 18, y: 21 },
+          width: 900,
+          height: 660,
+          minWidth: 740,
+          ...(process.platform === "darwin"
+            ? {
+                titleBarStyle: "hidden" as const,
+                trafficLightPosition: { x: 15, y: 13 },
+              }
+            : {}),
+          minHeight: 480,
+          title: "Tenant settings — " + scope.tenant,
         }
-      : {}),
+      : {
+          width: 1280,
+          height: 820,
+          minWidth: 990,
+          minHeight: 620,
+          title: "Airo",
+          ...(process.platform === "darwin"
+            ? {
+                titleBarStyle: "hidden" as const,
+                trafficLightPosition: { x: 18, y: 21 },
+              }
+            : {}),
+        }),
+    show: !scope && !backgroundTest,
+    focusable: !backgroundTest,
     backgroundColor: "#fafafa",
     webPreferences: {
+      backgroundThrottling: !backgroundTest,
       preload: join(__dirname, "preload.js"),
       sandbox: true,
       contextIsolation: true,
@@ -34,6 +60,37 @@ function openWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  const ipc = win.webContents.ipc;
+  ipc.handle("settingsTarget", () => initial);
+  if (scope) {
+    if (!backgroundTest) win.once("ready-to-show", () => win.show());
+  } else {
+    setupUpdates(win);
+    let settings: BrowserWindow | undefined;
+    function closeSettings() {
+      if (settings && !settings.isDestroyed()) settings.destroy();
+      settings = undefined;
+    }
+    win.on("closed", closeSettings);
+    win.webContents.on("did-start-loading", closeSettings);
+    ipc.on("settings", (event, target?: SettingsTarget) => {
+      if (
+        event.senderFrame !== win.webContents.mainFrame ||
+        event.senderFrame.url !== pathToFileURL(page).href
+      )
+        return;
+      if (!target) return closeSettings();
+      if (!settings || settings.isDestroyed()) settings = openWindow(target);
+      else {
+        if (!backgroundTest) {
+          if (settings.isMinimized()) settings.restore();
+          settings.show();
+        }
+        if (target.connection)
+          settings.webContents.send("openConnection", target.connection);
+      }
+    });
+  }
   const subscriptions = new Map<number, AbortController>();
   function stopWatches() {
     for (const c of subscriptions.values()) c.abort();
@@ -64,54 +121,56 @@ function openWindow() {
       notify(undefined, error.message),
     );
   }
-  ipcMain.on("watch", watch);
+  ipc.on("watch", watch);
   win.on("closed", () => {
-    ipcMain.removeListener("watch", watch);
+    busyWindows.delete(win);
     stopWatches();
     active?.abort();
     background?.abort();
   });
-  setupUpdates(win);
-  void win.loadFile(page);
-}
-ipcMain.handle("request", async (e, action) => {
-  if (
-    e.senderFrame !== e.sender.mainFrame ||
-    e.senderFrame.url !== pathToFileURL(page).href ||
-    active
-  )
-    throw Error("Request unavailable");
-  // A background read should never block a user-initiated operation.
-  background?.abort();
-  if (action.op === "agents") {
-    const read = new AbortController();
-    background = read;
-    try {
-      return await execute(action, read.signal);
-    } finally {
-      if (background === read) background = undefined;
+  ipc.handle("request", async (e, action) => {
+    if (
+      e.senderFrame !== e.sender.mainFrame ||
+      e.senderFrame.url !== pathToFileURL(page).href ||
+      active
+    )
+      throw Error("Request unavailable");
+    // A background read should never block a user-initiated operation.
+    background?.abort();
+    if (action.op === "agents") {
+      const read = new AbortController();
+      background = read;
+      try {
+        return await execute(action, read.signal);
+      } finally {
+        if (background === read) background = undefined;
+      }
     }
-  }
-  active = new AbortController();
-  try {
-    const { signal } = active;
-    return await execute(action, signal, (event) => {
-      if (!signal.aborted && !e.sender.isDestroyed())
-        e.sender.send("chat", event);
-    });
-  } catch (error) {
-    throw Error(
-      active.signal.aborted
-        ? "Stopped waiting. Remote changes may continue. Refresh to check."
-        : (error as Error).message,
-    );
-  } finally {
-    active = undefined;
-  }
-});
-ipcMain.on("stop", (e) => {
-  if (e.senderFrame === e.sender.mainFrame) active?.abort("stop");
-});
+    busyWindows.add(win);
+    active = new AbortController();
+    try {
+      const { signal } = active;
+      return await execute(action, signal, (event) => {
+        if (!signal.aborted && !e.sender.isDestroyed())
+          e.sender.send("chat", event);
+      });
+    } catch (error) {
+      throw Error(
+        active.signal.aborted
+          ? "Stopped waiting. Remote changes may continue. Refresh to check."
+          : (error as Error).message,
+      );
+    } finally {
+      busyWindows.delete(win);
+      active = undefined;
+    }
+  });
+  ipc.on("stop", (e) => {
+    if (e.senderFrame === e.sender.mainFrame) active?.abort("stop");
+  });
+  void win.loadFile(page);
+  return win;
+}
 app.whenReady().then(() => {
   if (app.dock && !updateRepo) {
     if (!app.isPackaged) app.dock.setIcon(join(__dirname, "../brand/airo.png"));
@@ -158,7 +217,9 @@ function setupUpdates(win: BrowserWindow) {
       e.senderFrame?.url !== pathToFileURL(page).href
     )
       throw Error("Invalid sender");
-    return updater.command(action === "install" && active ? "state" : action);
+    return updater.command(
+      action === "install" && busyWindows.size ? "state" : action,
+    );
   });
   const applicationMenu = Menu.getApplicationMenu();
   const menu = applicationMenu?.items[0]?.submenu;
