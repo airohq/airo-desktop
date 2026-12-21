@@ -18,6 +18,12 @@ import type {
   Workspace,
 } from "./api";
 
+type AgentTool = {
+  mcp?: {
+    server: { name: string; kind?: string; namespace?: string };
+    tools?: string[];
+  };
+};
 type Resource = {
   metadata: Metadata;
   spec: {
@@ -27,7 +33,7 @@ type Resource = {
         systemPrompt?: string;
         modelConfig?: { name: string };
         skills?: { name: string }[];
-        tools?: { mcp?: { server?: { name: string } } }[];
+        tools?: AgentTool[];
       };
     };
   };
@@ -90,7 +96,9 @@ function parseAgent(a: Resource, triggers: Trigger[] | null): Agent {
     skills: spec?.skills?.map((s) => s.name) ?? [],
     servers:
       spec?.tools?.flatMap((t) =>
-        t.mcp?.server?.name ? [t.mcp.server.name] : [],
+        t.mcp?.server?.name
+          ? [{ name: t.mcp.server.name, tools: t.mcp.tools ?? [] }]
+          : [],
       ) ?? [],
     ready: !!a.status?.conditions?.some(
       (c) => c.type === "Ready" && c.status === "True",
@@ -538,6 +546,7 @@ export async function execute(
       return;
     }
     case "update":
+    case "setMcpTools":
     case "tool": {
       const current = await k.json(url);
       const inline = current.spec.template.inline;
@@ -567,7 +576,7 @@ export async function execute(
             throw Error("This harness does not support the selected model.");
           if (a.model) patch.modelConfig = { name: a.model, namespace: null };
         }
-      } else if (a.kind === "skill") {
+      } else if (a.op === "tool" && a.kind === "skill") {
         const skills = inline.skills ?? [];
         const key = "airohq.dev/skill-versions";
         const versions = JSON.parse(
@@ -586,17 +595,40 @@ export async function execute(
         metadata.annotations = {
           [key]: Object.keys(versions).length ? JSON.stringify(versions) : null,
         };
-      } else if (a.kind === "mcp") {
-        const tools = inline.tools ?? [];
+      } else if (a.op === "setMcpTools" || a.kind === "mcp") {
+        const tools: AgentTool[] = inline.tools ?? [];
         const server = { kind: "RemoteMCPServer", name: name(a.value) };
-        const rest = tools.filter(
-          (t: { mcp?: { server?: typeof server } }) =>
-            t.mcp?.server?.kind !== server.kind ||
-            t.mcp.server.name !== server.name,
-        );
-        if (a.add && rest.length !== tools.length)
-          throw Error("Server already added");
-        patch.tools = a.add ? [...tools, { mcp: { server } }] : rest;
+        const matches = tools.filter((t) => t.mcp?.server.name === server.name);
+        const binding = matches[0];
+        const ref = binding?.mcp?.server;
+        if (
+          matches.length > 1 ||
+          (ref?.kind && ref.kind !== server.kind) ||
+          (ref?.namespace && ref.namespace !== project)
+        )
+          throw Error("This binding cannot be edited as a project MCP.");
+        if (a.op === "tool") {
+          if (a.add) throw Error("Choose tool access before adding an MCP.");
+          patch.tools = tools.filter((t) => t !== binding);
+        } else {
+          if (
+            JSON.stringify(binding ? (binding.mcp?.tools ?? []) : undefined) !==
+            JSON.stringify(a.previous)
+          )
+            throw Error("MCP access changed. Reopen the dialog to review it.");
+          if (
+            a.tools !== null &&
+            (!a.tools.length || a.tools.some((tool) => !tool.trim()))
+          )
+            throw Error("Select at least one tool or choose Allow all.");
+          const mcp = {
+            ...(binding?.mcp ?? { server }),
+            tools: a.tools ?? undefined,
+          };
+          patch.tools = binding
+            ? tools.map((t) => (t === binding ? { ...t, mcp } : t))
+            : [...tools, { mcp }];
+        }
       } else throw Error("Unsupported tool");
       await k.json(url, "PATCH", {
         metadata,
