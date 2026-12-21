@@ -86,7 +86,7 @@ export const additions = {
 };
 export type ItemKind = keyof typeof additions;
 type Controls = {
-  add: (kind: ItemKind) => void;
+  add: (kind: ItemKind, server?: Agent["servers"][number]) => void;
   remove: (kind: ItemKind, value: string) => void;
   pending?: SettingsUpdate;
 };
@@ -109,7 +109,7 @@ function ItemList({
     skill: { title: "Skills", items: agent.skills, empty: "No skills added" },
     mcp: {
       title: "MCP",
-      items: agent.servers,
+      items: agent.servers.map((s) => s.name),
       empty: "No MCPs added",
     },
     trigger: {
@@ -142,6 +142,8 @@ function ItemList({
         <ul>
           {items.map((item) => {
             const name = typeof item === "string" ? item : item.name;
+            const server =
+              kind === "mcp" && agent.servers.find((s) => s.name === name);
             const removing = pending?.kind === kind && pending.value === name;
             return (
               <li key={name} aria-busy={removing}>
@@ -162,6 +164,20 @@ function ItemList({
                   </>
                 ) : (
                   <TriggerDetails t={item} />
+                )}
+                {server && controls && !removing && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled}
+                    aria-label={"Edit tools for " + name}
+                    onClick={() => controls.add("mcp", server)}
+                  >
+                    {server.tools.length
+                      ? server.tools.length +
+                        (server.tools.length === 1 ? " tool" : " tools")
+                      : "All tools"}
+                  </Button>
                 )}
                 {controls &&
                   (removing ? (

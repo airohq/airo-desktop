@@ -39,7 +39,7 @@ export type Agent = {
   local: boolean;
   model: string;
   skills: string[];
-  servers: string[];
+  servers: { name: string; tools: string[] }[];
   ready: boolean;
 };
 export type ModelConfig = { name: string; provider: string; model: string };
@@ -111,6 +111,12 @@ export type Action =
           }
         | { op: "deleteTrigger"; name: string }
         | { op: "tool"; kind: "skill" | "mcp"; add: boolean; value: string }
+        | {
+            op: "setMcpTools";
+            value: string;
+            previous?: string[];
+            tools: string[] | null;
+          }
         | { op: "sessions" }
         | { op: "cancelTask"; taskId: string }
         | { op: "history"; id: string }

@@ -388,7 +388,10 @@ exports.start = async function (file, kubeconfig, t) {
           ...(state.mcp ? [state.mcp] : []),
           {
             metadata: { ...metadata("github"), generation: 1 },
-            spec: { connection: url.pathname === base ? "acme-ci" : "beta-ci" },
+            spec: {
+              connection: url.pathname === base ? "acme-ci" : "beta-ci",
+              tools: state.githubTools,
+            },
           },
         ]);
       }
@@ -423,7 +426,9 @@ exports.start = async function (file, kubeconfig, t) {
                 labels: { "airohq.dev/tenant": "beta" },
               },
               spec: { connectorRef: { name: "ci" } },
-              status: { mcp: { tools: [{ name: "build" }] } },
+              status: {
+                mcp: { tools: state.betaTools ?? [{ name: "build" }] },
+              },
             },
           ]);
         }

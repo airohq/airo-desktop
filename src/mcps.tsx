@@ -25,14 +25,16 @@ function toolLabel(name: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function ToolPicker({
+export function ToolPicker({
+  projectTools,
   tools,
   initial,
   onChange,
 }: {
+  projectTools?: string[];
   tools: McpTool[];
   initial?: string[];
-  onChange: () => void;
+  onChange?: () => void;
 }) {
   // An empty API allowlist includes future tools. Selecting every row must
   // instead save the individual names, even if the two sets match today.
@@ -42,7 +44,19 @@ function ToolPicker({
   const [query, search] = useState("");
   const [expanded, expand] = useState<string>();
   const catalog = new Map(tools.map((t) => [t.name, t.description]));
-  const names = [...new Set([...catalog.keys(), ...custom, ...enabled])];
+  const agent = projectTools !== undefined;
+  // Project MCPs can explicitly allow names missing from connection discovery.
+  const allowed = new Set(projectTools?.length ? projectTools : catalog.keys());
+  const available = (name: string) => !agent || allowed.has(name);
+  const names = [
+    ...new Set([...catalog.keys(), ...allowed, ...custom, ...enabled]),
+  ];
+  // Keep the connection's order within each group, even during search.
+  if (agent) names.sort((a, b) => Number(available(b)) - Number(available(a)));
+  const selected = names.filter(
+    (name) => available(name) && (all || enabled.has(name)),
+  ).length;
+  const total = names.filter(available).length;
   const filter = query.trim().toLowerCase();
   const matches = names.filter(
     (name) =>
@@ -50,9 +64,11 @@ function ToolPicker({
       toolLabel(name).toLowerCase().includes(filter) ||
       catalog.get(name)?.toLowerCase().includes(filter),
   );
-  const checked = matches.filter((name) => enabled.has(name)).length;
-  const every = matches.length > 0 && checked === matches.length;
+  const selectable = matches.filter(available);
+  const checked = selectable.filter((name) => enabled.has(name)).length;
+  const every = selectable.length > 0 && checked === selectable.length;
   const canAdd =
+    !agent &&
     filter &&
     !/[\s,]/.test(query.trim()) &&
     !names.some((name) => name.toLowerCase() === filter);
@@ -63,7 +79,7 @@ function ToolPicker({
       else next.delete(name);
     }
     setEnabled(next);
-    onChange();
+    onChange?.();
   }
   function addCustom() {
     const name = query.trim();
@@ -92,7 +108,7 @@ function ToolPicker({
           </label>
         ))}
       </div>
-      {all ? (
+      {all && !agent ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border bg-(--side) p-6 text-center">
           <ListChecks size={26} className="mb-1 text-(--violet)" />
           <h3>
@@ -107,11 +123,22 @@ function ToolPicker({
       ) : (
         <>
           <p className="field-help">
-            Only checked tools are allowed. New tools stay off.
+            {all
+              ? "This agent gets all current and future tools allowed by the project MCP."
+              : agent
+                ? "Only checked tools are requested. Some harnesses may expose all project MCP tools."
+                : "Only checked tools are allowed. New tools stay off."}
           </p>
-          {[...enabled].map((name) => (
-            <input key={name} type="hidden" name="tools" value={name} />
-          ))}
+          {!all && agent && [...enabled].some((name) => !available(name)) && (
+            <p className="field-help" role="status">
+              Unavailable selections stay saved and can take effect again if
+              access returns. Choose Forget to remove a saved selection.
+            </p>
+          )}
+          {!all &&
+            [...enabled].map((name) => (
+              <input key={name} type="hidden" name="tools" value={name} />
+            ))}
           <div className="tool-table">
             <div className="tool-search">
               <Search size={16} />
@@ -122,7 +149,7 @@ function ToolPicker({
                 value={query}
                 ref={(input) =>
                   input?.setCustomValidity(
-                    enabled.size ? "" : selectionRequired,
+                    all || enabled.size ? "" : selectionRequired,
                   )
                 }
                 onChange={(e) => search(e.target.value)}
@@ -148,21 +175,42 @@ function ToolPicker({
             <ul className="tool-rows" aria-label="Available tools" key={filter}>
               {matches.map((name) => {
                 const open = expanded === name;
+                const blocked = !available(name);
+                const reason = blocked
+                  ? projectTools?.length
+                    ? "Disabled by MCP"
+                    : "Not listed"
+                  : undefined;
                 return (
                   <li key={name}>
                     <div className="flex items-center">
-                      <label title={name}>
+                      <label title={name} data-blocked={blocked}>
                         <input
                           type="checkbox"
                           aria-label={name}
-                          checked={enabled.has(name)}
+                          disabled={all || blocked}
+                          aria-description={reason}
+                          checked={all ? !blocked : enabled.has(name)}
                           onChange={(e) => toggle([name], e.target.checked)}
                         />
                         <span>{toolLabel(name)}</span>
-                        {!catalog.has(name) && (
-                          <small className="text-(--muted)">Custom</small>
+                        {(blocked || (!agent && !catalog.has(name))) && (
+                          <small className="text-(--muted)">
+                            {reason ?? "Custom"}
+                          </small>
                         )}
                       </label>
+                      {!all && blocked && enabled.has(name) && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          aria-label={"Forget " + name}
+                          onClick={() => toggle([name], false)}
+                        >
+                          Forget
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -187,26 +235,33 @@ function ToolPicker({
                 <li className="p-4 text-(--muted)">
                   {filter
                     ? "No matching tools."
-                    : "No tools listed. Enter a tool name above to add it."}
+                    : agent
+                      ? "No tools listed for this MCP."
+                      : "No tools listed. Enter a tool name above to add it."}
                 </li>
               )}
             </ul>
             <div className="tool-bulk">
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={!matches.length}
-                  checked={every}
-                  ref={(el) => {
-                    if (el) el.indeterminate = checked > 0 && !every;
-                  }}
-                  onChange={() => toggle(matches, !every)}
-                />
-                {every ? "Deselect" : "Select"}{" "}
-                {filter ? "matches (" + matches.length + ")" : "all"}
-              </label>
+              {all ? (
+                <span className="px-3 py-2">Project MCP</span>
+              ) : (
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!selectable.length}
+                    checked={every}
+                    ref={(el) => {
+                      if (el) el.indeterminate = checked > 0 && !every;
+                    }}
+                    onChange={() => toggle(selectable, !every)}
+                  />
+                  {every ? "Deselect" : "Select"}{" "}
+                  {filter ? "matches (" + selectable.length + ")" : "all"}
+                </label>
+              )}
               <span aria-live="polite">
-                {enabled.size} of {names.length} selected
+                {selected} of {all ? names.length : total}{" "}
+                {all ? "allowed" : "selected"}
               </span>
             </div>
           </div>

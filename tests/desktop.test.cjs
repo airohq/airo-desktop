@@ -1080,6 +1080,69 @@ test(
     assert.equal(await button("Remove github").count(), 0);
     await click("Add");
     await modal.getByRole("combobox").selectOption("github");
+    const editTools = button("Edit tools for github");
+    const selectedPolicy = modal.getByRole("radio", { name: "Allow selected" });
+    const allPolicy = modal.getByRole("radio", { name: "Allow all" });
+    await allPolicy.waitFor();
+    if (process.env.AIRO_MCP_PREVIEW) {
+      const path = "/apis/mcp.airohq.dev/v1alpha1/namespaces/beta-example/mcps";
+      fixture.update(path, (state) => {
+        state.betaTools = [
+          "add_issue_comment",
+          "create_branch",
+          "create_issue",
+          "delete_file",
+          "get_commit",
+          "issue_read",
+          "list_issues",
+          "list_pull_requests",
+          "search_code",
+        ].map((name) => ({ name }));
+        state.githubTools = ["get_commit", "issue_read", "list_issues"];
+      });
+      const preview = async (name) => {
+        const bounds = await modal.boundingBox();
+        await p.screenshot({
+          path: "release/" + name + ".png",
+          scale: "css",
+          clip: {
+            x: bounds.x - 24,
+            y: bounds.y - 24,
+            width: bounds.width + 48,
+            height: bounds.height + 48,
+          },
+        });
+      };
+      await modal.getByText("3 of 9 allowed").waitFor();
+      await p.emulateMedia({ colorScheme: "light" });
+      await preview("allow-all");
+      await selectedPolicy.check();
+      await modal
+        .getByRole("checkbox", { name: "issue_read", exact: true })
+        .check();
+      await modal
+        .getByRole("checkbox", { name: "list_issues", exact: true })
+        .check();
+      await preview("allow-selected");
+      await p.emulateMedia({ colorScheme: "dark" });
+      await preview("allow-selected-dark");
+      await p.emulateMedia({ colorScheme: "light" });
+      await click("Cancel");
+      fixture.update(path, (state) => {
+        delete state.betaTools;
+        delete state.githubTools;
+      });
+      await click("Add");
+      await modal.getByRole("combobox").selectOption("github");
+      await allPolicy.waitFor();
+    }
+    assert.ok(await allPolicy.isChecked());
+    await selectedPolicy.check();
+    await submitAdd.click();
+    assert.ok(
+      await modal.getByRole("searchbox").evaluate((el) => !el.validity.valid),
+    );
+    await modal.getByRole("checkbox", { name: "build", exact: true }).check();
     await submitAdd.click();
     await modal.getByText("Adding MCP").waitFor();
     if (process.env.AIRO_PREVIEW)
@@ -1089,6 +1152,59 @@ test(
     await click("Add");
     assert.equal(await submitAdd.isDisabled(), true);
     await click("Cancel");
+    const agentMcp = () =>
+      JSON.parse(fs.readFileSync(file, "utf8")).agents.demo.tools[0].mcp;
+    assert.deepEqual(agentMcp().tools, ["build"]);
+    await editTools.click();
+    await selectedPolicy.waitFor();
+    assert.ok(await selectedPolicy.isChecked());
+    const changeTools = (tools) =>
+      fixture.update(
+        "/apis/mcp.airohq.dev/v1alpha1/namespaces/beta-example/mcps",
+        (state) => {
+          state.githubTools = tools;
+        },
+      );
+    changeTools(["lint"]);
+    await modal.getByText("Disabled by MCP").waitFor();
+    assert.equal(await modal.getByText(/^Agent ·/).count(), 0);
+    assert.equal(
+      await modal
+        .locator(".tool-rows input")
+        .first()
+        .getAttribute("aria-label"),
+      "lint",
+    );
+    const buildTool = modal.getByRole("checkbox", {
+      name: "build",
+      exact: true,
+    });
+    const lintTool = modal.getByRole("checkbox", { name: "lint", exact: true });
+    assert.ok(await buildTool.isDisabled());
+    await allPolicy.check();
+    assert.ok(await buildTool.isDisabled());
+    assert.equal(await buildTool.isChecked(), false);
+    assert.ok(await lintTool.isChecked());
+    assert.ok(await lintTool.isDisabled());
+    await modal.getByText("1 of 2 allowed").waitFor();
+    await selectedPolicy.check();
+    assert.ok(
+      await modal
+        .getByRole("checkbox", { name: "build", exact: true })
+        .isChecked(),
+    );
+    await modal.getByRole("checkbox", { name: "Select all" }).check();
+    assert.ok(await lintTool.isChecked());
+    const saveTools = modal.getByRole("button", { name: "Save", exact: true });
+    await saveTools.click();
+    await idle();
+    assert.deepEqual(agentMcp().tools, ["build", "lint"]);
+    await editTools.click();
+    await allPolicy.check();
+    await saveTools.click();
+    await idle();
+    assert.equal(agentMcp().tools, undefined);
+    changeTools(undefined);
     const openAttached = async () => {
       await click("github");
       await breadcrumb.getByText("github", { exact: true }).waitFor();

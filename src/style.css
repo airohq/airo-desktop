@@ -2067,3 +2067,27 @@ dialog.workspace-dialog {
 .resource-link:hover span {
   text-decoration: underline;
 }
+.workspace-dialog .tool-table {
+  flex: none;
+  height: clamp(238px, calc(100vh - 382px), 355px);
+}
+.workspace-dialog .tool-rows label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-dialog .tool-bulk {
+  min-height: 39px;
+  justify-content: space-between;
+}
+.tool-rows li > div:has(label[data-blocked="true"]) {
+  color: var(--muted);
+  background: var(--side);
+}
+.tool-rows label:has(input:disabled),
+.tool-rows label input[type="checkbox"]:disabled {
+  cursor: default;
+}
+.tool-rows label small {
+  margin-left: auto;
+  white-space: nowrap;
+}

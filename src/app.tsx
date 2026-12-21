@@ -1,6 +1,6 @@
 import { TenantSettings } from "./tenant-settings";
 import { DialogHeader, FormActions } from "./ui/dialog";
-import { McpPage } from "./mcps";
+import { McpPage, ToolPicker } from "./mcps";
 import { MarkdownText } from "./markdown-text";
 import { HarnessFields } from "./harness-fields";
 import {
@@ -43,6 +43,7 @@ import type {
   Agent,
   Choice,
   Message,
+  McpList,
   Session,
   TriggerConnection,
   Workspace,
@@ -326,6 +327,10 @@ function WorkspaceView({
     setHistoryOpen(false);
     historyButton.current?.focus();
   }
+  const [editingServer, setEditingServer] =
+    useState<Agent["servers"][number]>();
+  const [serverName, chooseServer] = useState("");
+  const [catalog, setCatalog] = useState<McpList>();
   const [form, setForm] = useState<"agent" | "project" | "import" | ItemKind>();
   const [manifest, setManifest] = useState<AgentManifest>();
   const [importName, setImportName] = useState("");
@@ -538,8 +543,14 @@ function WorkspaceView({
   useEffect(() => {
     if (form !== "mcp" || !scope.project) return;
     return window.airo.watch(
-      { op: "servers", scope },
-      (servers) => setW((prev) => ({ ...prev, servers })),
+      { op: "listMcps", scope },
+      (data) => {
+        setCatalog(data);
+        setW((prev) => ({
+          ...prev,
+          servers: data.items.map((item) => item.name),
+        }));
+      },
       warn,
     );
   }, [form, scope.account, scope.tenant, scope.project]);
@@ -683,7 +694,12 @@ function WorkspaceView({
       leave();
     }
   }
-  function addItem(kind: ItemKind) {
+  function addItem(kind: ItemKind, server?: Agent["servers"][number]) {
+    if (kind === "mcp") {
+      setEditingServer(server);
+      chooseServer(server?.name ?? "");
+      setCatalog(undefined);
+    }
     warn("");
     if (kind !== "trigger") {
       setForm(kind);
@@ -705,18 +721,40 @@ function WorkspaceView({
     const get = (k: string) => String(fields.get(k) ?? "").trim();
     const name = get("name");
     if (form === "skill" || form === "mcp") {
-      void run(form === "skill" ? "Adding skill" : "Adding MCP", async () => {
-        await request({
-          op: "tool",
-          ...target,
-          kind: form,
-          value: name,
-          add: true,
-        });
-        dialog.current?.close();
-        setForm(undefined);
-        await refreshAgents();
-      });
+      void run(
+        form === "skill"
+          ? "Adding skill"
+          : editingServer
+            ? "Saving tool access"
+            : "Adding MCP",
+        async () => {
+          if (form === "mcp") {
+            if (!projectMcp || !fields.has("policy"))
+              throw Error("Choose an MCP and tool access.");
+            await request({
+              op: "setMcpTools",
+              ...target,
+              value: projectMcp.name,
+              previous: editingServer?.tools,
+              tools:
+                get("policy") === "all"
+                  ? null
+                  : fields.getAll("tools").map(String),
+            });
+          } else {
+            await request({
+              op: "tool",
+              ...target,
+              kind: form,
+              value: name,
+              add: true,
+            });
+          }
+          dialog.current?.close();
+          setForm(undefined);
+          await refreshAgents();
+        },
+      );
       return;
     }
     const label = form === "import" ? "Importing agent" : "Creating " + form;
@@ -765,15 +803,23 @@ function WorkspaceView({
       ? additions[form]
       : undefined;
   const formTitle =
-    form === "import" ? "Import agent" : (addition?.label ?? "New " + form);
+    form === "mcp" && editingServer
+      ? "Edit MCP tools"
+      : form === "import"
+        ? "Import agent"
+        : (addition?.label ?? "New " + form);
   function cancelForm() {
     dialog.current?.close();
     setForm(undefined);
     warn("");
   }
   const availableServers = w.servers.filter(
-    (name) => !selected?.servers.includes(name),
+    (name) => !selected?.servers.some((s) => s.name === name),
   );
+  const projectMcp = catalog?.items.find((item) => item.name === serverName);
+  const connectionTools =
+    catalog?.connections.find((c) => c.name === projectMcp?.connection)
+      ?.tools ?? [];
   const filtered = w.agents.filter((a) =>
     a.name.toLowerCase().includes(query.toLowerCase()),
   );
@@ -1249,7 +1295,7 @@ function WorkspaceView({
           <>
             <DialogHeader
               title={formTitle}
-              agent={addition ? agent : undefined}
+              agent={addition && form !== "mcp" ? agent : undefined}
               scope={
                 form === "project"
                   ? { kind: "Tenant", name: scope.tenant }
@@ -1291,26 +1337,48 @@ function WorkspaceView({
                     />
                   </label>
                 ) : form === "mcp" ? (
-                  <label>
-                    MCP
-                    <select
-                      name="name"
-                      required
-                      defaultValue=""
-                      disabled={!availableServers.length}
-                    >
-                      <option disabled value="">
-                        {availableServers.length
-                          ? "Choose an MCP"
-                          : w.servers.length
-                            ? "All MCPs connected"
-                            : "No project MCPs"}
-                      </option>
-                      {availableServers.map((server) => (
-                        <option key={server}>{server}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <>
+                    <label>
+                      MCP
+                      {editingServer ? (
+                        <input readOnly value={serverName} />
+                      ) : (
+                        <select
+                          required
+                          value={serverName}
+                          disabled={!availableServers.length}
+                          onChange={(e) => chooseServer(e.target.value)}
+                        >
+                          <option disabled value="">
+                            {availableServers.length
+                              ? "Choose an MCP"
+                              : w.servers.length
+                                ? "All MCPs connected"
+                                : "No project MCPs"}
+                          </option>
+                          {availableServers.map((server) => (
+                            <option key={server}>{server}</option>
+                          ))}
+                        </select>
+                      )}
+                    </label>
+                    {projectMcp ? (
+                      <ToolPicker
+                        projectTools={projectMcp.tools}
+                        key={serverName}
+                        tools={connectionTools}
+                        initial={editingServer?.tools ?? []}
+                      />
+                    ) : (
+                      serverName && (
+                        <p className="field-help">
+                          {catalog
+                            ? "This MCP is no longer in the project."
+                            : "Loading tools…"}
+                        </p>
+                      )
+                    )}
+                  </>
                 ) : (
                   <label>
                     Name
@@ -1341,14 +1409,16 @@ function WorkspaceView({
                   action={
                     form === "import"
                       ? "Import"
-                      : form === "skill" || form === "mcp"
-                        ? "Add"
-                        : "Create"
+                      : form === "mcp" && editingServer
+                        ? "Save"
+                        : form === "skill" || form === "mcp"
+                          ? "Add"
+                          : "Create"
                   }
                   cancel={cancelForm}
                   disabled={
                     (form === "import" && !!importError) ||
-                    (form === "mcp" && !availableServers.length) ||
+                    (form === "mcp" && !projectMcp) ||
                     (form === "agent" && !w.harnesses?.length)
                   }
                 />
